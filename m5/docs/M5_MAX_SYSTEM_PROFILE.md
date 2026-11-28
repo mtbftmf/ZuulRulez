@@ -173,3 +173,20 @@ The repo-workflow and M5-scope memories from Oct 23 are unchanged.
 - Swap watch through Oct 27 (`sysctl vm.swapusage`).
 - Gemma drafter (`--drafter`) not tried yet.
 - `max_tokens` on Flash personas used outside Auto.
+
+## Throughput era split (2026-11-28)
+
+All decode figures above (Flash 93.5, 88.3 @ 28K; Gemma 142.4; concurrency
+figures) were measured on mlx-serve 26.11.2 or earlier - engine era 1.
+
+Engine era 2 (mlx-serve 26.11.3, upgraded 2026-11-25 05:44): solo
+llm-probe 2026-11-28 on flash-next - short prose 86.6-95.2, code and
+reasoning 122.3-134.1 tok/s. Monitor fls lifetime peak 137.78
+(2026-11-25T16:27) consistent with first-day 26.11.3 use; accepted.
+Monitor g4 peak 152.03 (2026-11-20T16:39, era 1) UNVERIFIED - test
+models were held on the monitor endpoints during November model
+evaluation; pending solo repro on :11235. Peak keys fls/g4 bind to the
+monitor endpoints (MONITOR_FLS_URL/MONITOR_G4_URL), not the model;
+model identity is not recorded in the peaks file (schema 4 candidate).
+Power high-water 121.5 W (2026-11-27T06:51) unattributed - no solo gate
+on power writes; 92.7 W stands as the known-solo-workload ceiling.
