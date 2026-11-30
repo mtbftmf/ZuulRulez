@@ -11,7 +11,8 @@
 # Gemma route is down while the trial runs.
 #
 # Engines: ENGINE=mlx-serve (default) or ENGINE=mometal (github.com/tinjakr/mometal, built from source into
-#   ~/llm-trial/mometal-src at MOMETAL_REF, default main, and removed afterwards; GPU-only: --ane-models off,
+#   ~/llm-trial/mometal-src at MOMETAL_REF (branch, tag or commit; default main) and removed afterwards, with a
+#   disk prefix cache in ~/llm-trial/mometal-cache (MOMETAL_CACHE=0 turns it off); GPU-only: --ane-models off,
 #   because its Neural Engine mode needs SIP disabled). DRAFT_REPO=owner/repo adds a DFlash drafter to either
 #   engine (mlx-serve --drafter, mometal --dflash); with a drafter, mlx-serve gets no --mtp.
 #   Same model on two engines:  KEEP=1 DRAFT_REPO=d/r model-trial.sh m/r, then ENGINE=mometal DRAFT_REPO=d/r model-trial.sh m/r
@@ -31,6 +32,7 @@ HF_BIN="${HF_BIN:-$(command -v hf || command -v huggingface-cli || true)}"
 GEMMA_URL="${GEMMA_URL:-http://127.0.0.1:11235}"
 ENGINE="${ENGINE:-mlx-serve}"; DRAFT_REPO="${DRAFT_REPO:-}"
 MOMETAL_GIT="${MOMETAL_GIT:-https://github.com/tinjakr/mometal}"; MOMETAL_REF="${MOMETAL_REF:-main}"
+MOMETAL_CACHE="${MOMETAL_CACHE:-1}"
 
 die() { echo "error: $*" >&2; exit 1; }
 tilde() { local s="$1" t='~'; echo "${s//"$HOME"/$t}"; }
@@ -46,7 +48,7 @@ case "$ENGINE" in mlx-serve|mometal) ;; *) die "ENGINE must be mlx-serve or mome
 [[ -z "$DRAFT_REPO" || ( "$DRAFT_REPO" == */* && "$DRAFT_REPO" != *" "* ) ]] || die "DRAFT_REPO must be owner/repo"
 NAME="${REPO##*/}"; DIR="$TRIAL_DIR/$NAME"; URL="http://127.0.0.1:$PORT"
 DRAFT_DIR=""; [[ -n "$DRAFT_REPO" ]] && DRAFT_DIR="$TRIAL_DIR/${DRAFT_REPO##*/}"
-SRC_DIR="$TRIAL_DIR/mometal-src"
+SRC_DIR="$TRIAL_DIR/mometal-src"; CACHE_DIR="$TRIAL_DIR/mometal-cache"
 mkdir -p "$LOG_DIR" "$TRIAL_DIR"
 LOG="$LOG_DIR/$NAME-$ENGINE-$(date +%Y%m%d-%H%M%S).log"; SERVE_LOG="${LOG%.log}.serve.log"
 exec > >(tee -a "$LOG") 2>&1
@@ -75,7 +77,7 @@ cleanup() {
     kill -9 "$SERVE_PID" 2>/dev/null || true
   fi
   local d
-  for d in "$DIR" "$DRAFT_DIR" "$([[ "$ENGINE" == mometal ]] && echo "$SRC_DIR")"; do
+  for d in "$DIR" "$DRAFT_DIR" "$([[ "$ENGINE" == mometal ]] && echo "$SRC_DIR")" "$([[ "$ENGINE" == mometal ]] && echo "$CACHE_DIR")"; do
     [[ -n "$d" && -d "$d" ]] || continue
     if [[ "$KEEP" != 1 ]]; then
       echo "→ Removing $(tilde "$d") ($(du -sh "$d" 2>/dev/null | cut -f1))"; rm -rf "${d:?}"
@@ -106,8 +108,12 @@ fi
 if [[ "$ENGINE" == mometal ]]; then
   echo "→ Building mometal ($MOMETAL_REF) in $(tilde "$SRC_DIR")"
   if [[ ! -d "$SRC_DIR/.git" ]]; then
-    git clone -q --depth 1 --branch "$MOMETAL_REF" "$MOMETAL_GIT" "$SRC_DIR" || die "clone failed"
+    git clone -q --filter=blob:none "$MOMETAL_GIT" "$SRC_DIR" || die "clone failed"
   fi
+  git -C "$SRC_DIR" fetch -q origin 2>/dev/null || true
+  git -C "$SRC_DIR" checkout -q --detach "$MOMETAL_REF" 2>/dev/null \
+    || git -C "$SRC_DIR" checkout -q --detach "origin/$MOMETAL_REF" 2>/dev/null \
+    || die "no branch, tag or commit $MOMETAL_REF in $MOMETAL_GIT"
   echo "  commit $(git -C "$SRC_DIR" log -1 --format='%h %ad %s' --date=short)"
   ( cd "$SRC_DIR" && cmake -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j >/dev/null ) \
     || die "mometal build failed (rerun with KEEP=1 and look in $(tilde "$SRC_DIR"))"
@@ -127,10 +133,12 @@ if [[ "$ENGINE" == mlx-serve ]]; then
 else
   ARGS=(serve --model "$DIR" --ane-models off --max-seq "$CTX" --kv-bits 8 --host 127.0.0.1 --port "$PORT")
   [[ -n "$DRAFT_DIR" ]] && ARGS+=(--dflash "$DRAFT_DIR")
+  if [[ "$MOMETAL_CACHE" == 1 ]]; then mkdir -p "$CACHE_DIR"; ARGS+=(--cache-dir "$CACHE_DIR"); fi
 fi
 echo "→ Starting $ENGINE on $URL: $(tilde "${ARGS[*]}")"
 "$SERVE_BIN" "${ARGS[@]}" >"$SERVE_LOG" 2>&1 &
 SERVE_PID=$!
+disown "$SERVE_PID" 2>/dev/null || true    # no "Terminated: 15" job notice when cleanup stops it
 printf "  waiting for the model to load "
 ID=""
 for _ in $(seq 1 300); do

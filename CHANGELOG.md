@@ -2,6 +2,14 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-11-30
+- model-trial.sh: `MOMETAL_REF` takes a commit as well as a branch or tag (full clone without blobs, then a
+  detached checkout); mometal gets `--cache-dir ~/llm-trial/mometal-cache` (removed afterwards; `MOMETAL_CACHE=0`
+  turns it off); the trial server is disowned so stopping it no longer prints a `Terminated: 15` job notice. Why: the
+  mometal author fixed the model-id path leak and prefix caching (609 s on each of three identical ~100K prompts
+  at 620d86a) and asked for a second run. Result: syntax-checked; the stand-in harness did not cover a commit
+  checkout.
+
 ## 2026-11-27
 - model-trial.sh: first M5 run (Nov 26) finished cleanly in 26 min and left nothing behind. Swift-1.5-Qwen3.8-27B
   VectorCut MLX 4-bit on mlx-serve 26.11.2 with its own MTP head: ~70 tok/s decode, 963 tok/s prefill at 7.8K, base
