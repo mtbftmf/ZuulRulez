@@ -3,6 +3,10 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-11-30
+- model-trial.sh: `TRIAL_TESTS=bench` (llm-bench only, no grading), `TRIAL_SWEEP=` (long-prompt prefill sweep)
+  and `TRIAL_TAG=` (suffix for result labels), so an A/B of one engine setting costs minutes instead of an hour.
+  Why: mometal 66cece8 adds a Metal 4 matmul2d prefill path for M5 (MOMETAL_DISABLE_METAL4=1 turns it off) and
+  e8f630a fixes identical-prompt prefix reuse; the author asked for M5 prefill numbers with and without it.
 - Correction: mlx-serve was 26.11.3 (upgraded 2026-11-25 05:44, per the Nov 28 era note; `mlx-upgrade.sh --check`
   confirms 26.11.3 pinned) for every run labelled or described as 26.11.2 from Nov 25 on: the `grade` baselines
   (files `mlx-26.11.2*.graded.json`, 60/60 and 31/36; names kept so grade-diff paths stay valid), the hard-tier

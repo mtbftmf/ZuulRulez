@@ -19,6 +19,9 @@
 # Settings (environment): TRIAL_PORT=11236  TRIAL_CTX=131072  HARD_RUNS=3  MTP=1 (0 = no --mtp)
 #   KEEP=1 keeps the download for another run   STOP_GEMMA=0 leaves Gemma running (watch memory)
 #   BASELINE=mlx-26.11.2 (grade-diff compares with BASELINE and BASELINE-hard)
+#   TRIAL_TESTS=bench runs llm-bench only (no grading); TRIAL_SWEEP=32768 adds a long-prompt prefill sweep
+#   TRIAL_TAG=metal3 is appended to the result labels, for A/B runs of the same model and engine
+#   Other variables (e.g. MOMETAL_DISABLE_METAL4=1) reach the server unchanged
 # Remove a kept download:  ~/bin/model-trial.sh --remove <name>   (names are listed in ~/llm-trial)
 # Log: ~/Library/Logs/model-trial/<name>-<time>.log
 set -uo pipefail
@@ -33,6 +36,7 @@ GEMMA_URL="${GEMMA_URL:-http://127.0.0.1:11235}"
 ENGINE="${ENGINE:-mlx-serve}"; DRAFT_REPO="${DRAFT_REPO:-}"
 MOMETAL_GIT="${MOMETAL_GIT:-https://github.com/tinjakr/mometal}"; MOMETAL_REF="${MOMETAL_REF:-main}"
 MOMETAL_CACHE="${MOMETAL_CACHE:-1}"
+TRIAL_TESTS="${TRIAL_TESTS:-all}"; TRIAL_SWEEP="${TRIAL_SWEEP:-}"; TRIAL_TAG="${TRIAL_TAG:-}"
 
 die() { echo "error: $*" >&2; exit 1; }
 tilde() { local s="$1" t='~'; echo "${s//"$HOME"/$t}"; }
@@ -45,6 +49,9 @@ fi
 REPO="${1:-}"
 [[ "$REPO" == */* && "$REPO" != *" "* ]] || die "usage: $(basename "$0") owner/repo   (or --remove <name>)"
 case "$ENGINE" in mlx-serve|mometal) ;; *) die "ENGINE must be mlx-serve or mometal";; esac
+case "$TRIAL_TESTS" in all|bench) ;; *) die "TRIAL_TESTS must be all or bench";; esac
+[[ -z "$TRIAL_SWEEP" || "$TRIAL_SWEEP" =~ ^[0-9,]+$ ]] || die "TRIAL_SWEEP must be token counts, e.g. 32768"
+[[ -z "$TRIAL_TAG" || "$TRIAL_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "TRIAL_TAG: letters, digits, . _ - only"
 [[ -z "$DRAFT_REPO" || ( "$DRAFT_REPO" == */* && "$DRAFT_REPO" != *" "* ) ]] || die "DRAFT_REPO must be owner/repo"
 NAME="${REPO##*/}"; DIR="$TRIAL_DIR/$NAME"; URL="http://127.0.0.1:$PORT"
 DRAFT_DIR=""; [[ -n "$DRAFT_REPO" ]] && DRAFT_DIR="$TRIAL_DIR/${DRAFT_REPO##*/}"
@@ -150,12 +157,16 @@ done
 echo
 [[ -n "$ID" ]] || die "no model listed on $URL after 10 minutes (see $(tilde "$SERVE_LOG"))"
 echo "  serving \"$ID\" (pid $SERVE_PID)"
-grep -iE 'mtp|draft|dflash|ane' "$SERVE_LOG" | head -4 | sed 's/^/  log: /'
+grep -iE 'mtp|draft|dflash|ane|metal4|nax' "$SERVE_LOG" | head -5 | sed 's/^/  log: /'
 command -v vm_stat >/dev/null && vm_stat | awk '/Pages wired/{gsub("\\.","",$4); printf "  wired now: %.1f GB\n", $4*16384/1e9}'
 
 LABEL="trial-$NAME"; [[ "$ENGINE" == mometal ]] && LABEL="trial-mometal-$NAME"
+[[ -n "$TRIAL_TAG" ]] && LABEL="$LABEL-$TRIAL_TAG"
 echo "→ llm-bench"
-python3 "$BIN/llm-bench.py" --model "$ID" --url "$URL/v1" --label "$LABEL" | grep -E 'run [0-9]|Share|llm-bench v2'
+BENCH=(--model "$ID" --url "$URL/v1" --label "$LABEL")
+[[ -n "$TRIAL_SWEEP" ]] && BENCH+=(--sweep "$TRIAL_SWEEP")
+python3 "$BIN/llm-bench.py" "${BENCH[@]}" | grep -E 'run [0-9]|Share|llm-bench v2'
+if [[ "$TRIAL_TESTS" == bench ]]; then echo "✓ bench-only trial of $REPO on $ENGINE done"; exit 0; fi
 echo "→ grade, base tier (1 run)"
 python3 "$BIN/llm-compare.py" grade --label "$LABEL" --url "$URL/v1" --model "$ID" | grep -E 'FAIL|passed|Saved'
 echo "→ grade, hard tier ($HARD_RUNS runs)"
