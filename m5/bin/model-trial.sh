@@ -18,6 +18,7 @@
 #   Same model on two engines:  KEEP=1 DRAFT_REPO=d/r model-trial.sh m/r, then ENGINE=mometal DRAFT_REPO=d/r model-trial.sh m/r
 # Settings (environment): TRIAL_PORT=11236  TRIAL_CTX=131072  HARD_RUNS=3  MTP=1 (0 = no --mtp)
 #   KEEP=1 keeps the download for another run   STOP_GEMMA=0 leaves Gemma running (watch memory)
+#   STOP_FLASH=1 also stops Flash for the trial (both models unloaded; Open WebUI stays up but has no models)
 #   BASELINE=mlx-26.11.2 (grade-diff compares with BASELINE and BASELINE-hard)
 #   TRIAL_TESTS=bench runs llm-bench only (no grading); TRIAL_SWEEP=32768 adds a long-prompt prefill sweep
 #   TRIAL_TAG=metal3 is appended to the result labels, for A/B runs of the same model and engine
@@ -27,7 +28,7 @@
 set -uo pipefail
 
 PORT="${TRIAL_PORT:-11236}"; CTX="${TRIAL_CTX:-131072}"; HARD_RUNS="${HARD_RUNS:-3}"
-MTP="${MTP:-1}"; KEEP="${KEEP:-0}"; STOP_GEMMA="${STOP_GEMMA:-1}"; BASELINE="${BASELINE:-mlx-26.11.2}"
+MTP="${MTP:-1}"; KEEP="${KEEP:-0}"; STOP_GEMMA="${STOP_GEMMA:-1}"; STOP_FLASH="${STOP_FLASH:-0}"; BASELINE="${BASELINE:-mlx-26.11.2}"
 TRIAL_DIR="${TRIAL_DIR:-$HOME/llm-trial}"; LOG_DIR="${TRIAL_LOG_DIR:-$HOME/Library/Logs/model-trial}"
 BIN="${TRIAL_BIN:-$HOME/bin}"
 SERVE_BIN="${SERVE_BIN:-$(brew --prefix 2>/dev/null)/opt/mlx-serve/bin/mlx-serve}"
@@ -73,7 +74,7 @@ if curl -fsS -m 3 "$URL/v1/models" >/dev/null 2>&1; then die "something already 
 free_gb=$(df -g "$TRIAL_DIR" 2>/dev/null | awk 'NR==2{print $4}')
 [[ -z "$free_gb" || "$free_gb" -ge 40 ]] || die "only ${free_gb} GB free on the trial disk; need about 40"
 
-SERVE_PID=""; GEMMA_STOPPED=0
+SERVE_PID=""; GEMMA_STOPPED=0; FLASH_STOPPED=0
 cleanup() {
   local rc=$?
   trap - EXIT INT TERM HUP
@@ -92,8 +93,8 @@ cleanup() {
       echo "  kept $(tilde "$d"); remove later with: $(basename "$0") --remove ${d##*/}"
     fi
   done
-  if [[ "$GEMMA_STOPPED" == 1 ]]; then
-    echo "→ Starting Gemma again"
+  if [[ "$GEMMA_STOPPED" == 1 || "$FLASH_STOPPED" == 1 ]]; then
+    echo "→ Starting the stopped model(s) again"
     OWUI_LABEL= "$BIN/flash-up.sh" | sed 's/^/  /'
   fi
   echo "log: $(tilde "$LOG")"
@@ -128,7 +129,11 @@ if [[ "$ENGINE" == mometal ]]; then
   [[ -x "$SERVE_BIN" ]] || die "build finished but $SERVE_BIN is missing"
 fi
 
-if [[ "$STOP_GEMMA" == 1 ]] && curl -fsS -m 3 "$GEMMA_URL/v1/models" >/dev/null 2>&1; then
+if [[ "$STOP_FLASH" == 1 ]]; then
+  echo "→ Stopping Flash and Gemma for the trial (both models unloaded)"
+  STOP_OWUI=0 "$BIN/flash-down.sh" | sed 's/^/  /'
+  FLASH_STOPPED=1; GEMMA_STOPPED=1
+elif [[ "$STOP_GEMMA" == 1 ]] && curl -fsS -m 3 "$GEMMA_URL/v1/models" >/dev/null 2>&1; then
   echo "→ Stopping Gemma for the trial (memory headroom)"
   STOP_MLX=0 STOP_OWUI=0 "$BIN/flash-down.sh" | sed 's/^/  /'
   GEMMA_STOPPED=1

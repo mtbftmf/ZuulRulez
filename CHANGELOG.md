@@ -3,6 +3,10 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-11-30
+- model-trial.sh `STOP_FLASH=1`: stops Flash as well as Gemma for the trial and restarts both afterwards (Open
+  WebUI stays up with no models). Why: mometal's short-generation decode fell from 170 to 81-100 tok/s while wired
+  memory rose to 102-103 GB with 1.6-3.9 GB free; a run with both models unloaded tests memory pressure as the cause.
+  Result: tested with stand-ins (both stopped, both restarted).
 - mometal third trial at 66cece8 (Metal 4 matmul2d prefill, auto-enabled on M5 with SIP on; banner `Metal4-NAX`),
   A/B against `MOMETAL_DISABLE_METAL4=1` on the same build: prefill 588 vs 288 tok/s at 7.8K, 478 vs 258 at 33K,
   TTFT 211 vs 428 ms on an 83-token prompt; first 116K pass 417 s (~620 s at 68f2578). Prefix cache fixed (e8f630a):
