@@ -3,6 +3,13 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-11-30
+- mometal third trial at 66cece8 (Metal 4 matmul2d prefill, auto-enabled on M5 with SIP on; banner `Metal4-NAX`),
+  A/B against `MOMETAL_DISABLE_METAL4=1` on the same build: prefill 588 vs 288 tok/s at 7.8K, 478 vs 258 at 33K,
+  TTFT 211 vs 428 ms on an 83-token prompt; first 116K pass 417 s (~620 s at 68f2578). Prefix cache fixed (e8f630a):
+  hard-tier repeats 72.4 -> 4.7 -> 2.2 s at 33K and 417 -> 5.8 -> 7.0 s at 116K; hard tier 18.5 min (46.7 before).
+  Quality unchanged: 20/20, 31/36. Short-generation decode still 81-100 tok/s (170 at 620d86a) with Metal 4 on or
+  off; wired 102-103 GB with 1.6-3.9 GB free at start, so memory pressure is a candidate cause, not yet tested.
+  mlx-serve 26.11.3 on the same model still prefills faster (~896 tok/s at 7.8K). Reported to the author.
 - model-trial.sh: `TRIAL_TESTS=bench` (llm-bench only, no grading), `TRIAL_SWEEP=` (long-prompt prefill sweep)
   and `TRIAL_TAG=` (suffix for result labels), so an A/B of one engine setting costs minutes instead of an hour.
   Why: mometal 66cece8 adds a Metal 4 matmul2d prefill path for M5 (MOMETAL_DISABLE_METAL4=1 turns it off) and
