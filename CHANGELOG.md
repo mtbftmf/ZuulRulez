@@ -3,6 +3,17 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-11-30
+- Correction: mlx-serve was 26.11.3 (upgraded 2026-11-25 05:44, per the Nov 28 era note; `mlx-upgrade.sh --check`
+  confirms 26.11.3 pinned) for every run labelled or described as 26.11.2 from Nov 25 on: the `grade` baselines
+  (files `mlx-26.11.2*.graded.json`, 60/60 and 31/36; names kept so grade-diff paths stay valid), the hard-tier
+  baseline entry and the token-cap note, and the Nov 26-27 model-trial runs. Scores stand; the engine label was wrong.
+  Also: the hard-context logs are 32,576 and 116,391 tokens in Qwen's tokenizer, not ~28K and ~100K (the generator's
+  4-characters-per-token estimate runs low); both fit the 131K trial context.
+- mometal second trial at 68f2578 with `--cache-dir`: model id now the folder name (fixed); prefix cache never
+  matched (`cached=0[none]` on all three identical 32,576- and 116,391-token prompts, ~125 s and ~620 s each,
+  3.9 GB of snapshots written); decode on the short benchmark 88-123 tok/s against 170 at 620d86a, with wired
+  memory up from 83.2 to 100.1 GB and ~3.4 GB free at start; prefill 288 tok/s at 7.8K; quality unchanged (20/20,
+  31/36). Reported to the author. mlx-serve 26.11.4 is available; not taken yet.
 - model-trial.sh: `MOMETAL_REF` takes a commit as well as a branch or tag (full clone without blobs, then a
   detached checkout); mometal gets `--cache-dir ~/llm-trial/mometal-cache` (removed afterwards; `MOMETAL_CACHE=0`
   turns it off); the trial server is disowned so stopping it no longer prints a `Terminated: 15` job notice. Why: the
