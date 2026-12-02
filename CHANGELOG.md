@@ -2,6 +2,15 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-02
+- `docs`: record the internal-vs-RAID0 fio comparison and correct the stripe's stated role in the Storage row of
+  `m5/docs/M5_MAX_SYSTEM_PROFILE.md`. Why: only the Nov 4 dd figures were in the repo, and the row said the stripe
+  "earns its keep on writes", resting on single-stream dd write figures (4.6 internal vs 7.7 stripe) that the fio
+  results contradict. Result: sequential read QD1 11.0-11.4 GB/s at 90-93 us internal vs 4.5-4.8 GB/s at 217-231 us
+  stripe; QD8 14.1 vs 12.6 GB/s; random 4K QD1 67-68 vs 61-62 MB/s (Nov 10); sequential write at QD8 11.3-11.4 GB/s
+  internal vs 10.9 GB/s stripe, runs within 1% (Dec 2). The stripe is documented as capacity, not speed. The Nov 9
+  entry's "earns its keep on writes" wording is superseded.
+
 ## 2026-11-30
 - model-trial.sh `STOP_FLASH=1`: stops Flash as well as Gemma for the trial and restarts both afterwards (Open
   WebUI stays up with no models). Why: mometal's short-generation decode fell from 170 to 81-100 tok/s while wired
