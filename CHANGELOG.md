@@ -3,6 +3,22 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-04
+- DankAttn trial, Qwen4-35B-A3B W4-g64 pack at e9b5d81 (v2026.12.03.1), Flash loaded and Gemma stopped: decode
+  109.9/112.2/111.4 tok/s on 512 tokens (124-144 on shorter outputs), prefill 2,994 tok/s at 7.8K and 2,866 at 33K,
+  TTFT 56 ms; the 116,391-token lookup took 52.8 s first time (1,521 output tokens) and 2.6-2.7 s on repeats. Base
+  20/20, hard 32/36 in 8.6 min at effort high (Flash 31/36 at medium in 9.0 min): DST code 2/3 (every other model
+  0/3), multiplication 2/3, CSV parser 1/3 (Flash 3/3), tool chains 9/9. Wired 115.4 GB with Flash loaded, close to
+  the 112 GiB limit; state buffers 6.5 GiB. First model to match Flash's score faster and at about a third of the
+  memory; not adoptable as is (DankAttn-only pack format, no vision, two-week-old engine). Revisit if mlx-serve
+  supports Qwen4. Results posted to the author.
+- mometal decode drop, recorded late (Nov 30, 66cece8): with Flash and Gemma both unloaded (`STOP_FLASH=1`, wired
+  67 GB) prefill was unchanged (586 tok/s at 7.8K, 478 at 33K), so memory pressure is ruled out. The serve log
+  shows four identical temperature-0 requests, none from the prefix cache, with draft acceptance 34%, 100%, 39%
+  and 55% (decode 75, 219, 83, 112 tok/s); at 620d86a the same runs held 170 tok/s. Points at speculative
+  decoding changes between 620d86a and 68f2578; reported to the author with the log lines.
+- Macs Fan Control (already installed, free version) stays the fan tool; ThermalForge was read and found sound
+  (MIT, root daemon with an owner-only socket, watchdog hand-back) but not needed after the fan test. Macs Fan
+  Control's privileged helper predates this record; check it first if m5-secops reports an unexpected helper.
 - model-trial.sh `ENGINE=dankattn`: clones github.com/Dankpaws/DankAttn at `DANKATTN_REF` into `~/llm-trial/dankattn-src`,
   builds it (`build.sh`, clang++/Metal), makes a Python 3.11+ venv there from its requirements, and serves a DankAttn
   pack (manifest.json; its own format, not MLX) on :11236 with its FastAPI front end, which runs the engine as a child;
