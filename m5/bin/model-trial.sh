@@ -15,6 +15,10 @@
 #   disk prefix cache in ~/llm-trial/mometal-cache (MOMETAL_CACHE=0 turns it off); GPU-only: --ane-models off,
 #   because its Neural Engine mode needs SIP disabled). DRAFT_REPO=owner/repo adds a DFlash drafter to either
 #   engine (mlx-serve --drafter, mometal --dflash); with a drafter, mlx-serve gets no --mtp.
+#   ENGINE=dankattn (github.com/Dankpaws/DankAttn at DANKATTN_REF, default main) builds the engine and a
+#   Python 3.11+ venv inside ~/llm-trial/dankattn-src and serves a DankAttn pack (manifest.json, not MLX), e.g.
+#   ENGINE=dankattn model-trial.sh Dankpaws/Qwen4-35B-A3B-DankAttn-w4g64. Qwen4 templates accept reasoning
+#   effort xhigh/high/low/off only, so grading uses TRIAL_EFFORT=high there (DankAttn maps OpenAI medium to high).
 #   Same model on two engines:  KEEP=1 DRAFT_REPO=d/r model-trial.sh m/r, then ENGINE=mometal DRAFT_REPO=d/r model-trial.sh m/r
 # Settings (environment): TRIAL_PORT=11236  TRIAL_CTX=131072  HARD_RUNS=3  MTP=1 (0 = no --mtp)
 #   KEEP=1 keeps the download for another run   STOP_GEMMA=0 leaves Gemma running (watch memory)
@@ -37,6 +41,8 @@ GEMMA_URL="${GEMMA_URL:-http://127.0.0.1:11235}"
 ENGINE="${ENGINE:-mlx-serve}"; DRAFT_REPO="${DRAFT_REPO:-}"
 MOMETAL_GIT="${MOMETAL_GIT:-https://github.com/tinjakr/mometal}"; MOMETAL_REF="${MOMETAL_REF:-main}"
 MOMETAL_CACHE="${MOMETAL_CACHE:-1}"
+DANKATTN_GIT="${DANKATTN_GIT:-https://github.com/Dankpaws/DankAttn}"; DANKATTN_REF="${DANKATTN_REF:-main}"
+TRIAL_EFFORT="${TRIAL_EFFORT:-}"
 TRIAL_TESTS="${TRIAL_TESTS:-all}"; TRIAL_SWEEP="${TRIAL_SWEEP:-}"; TRIAL_TAG="${TRIAL_TAG:-}"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -49,7 +55,8 @@ if [[ "${1:-}" == "--remove" ]]; then
 fi
 REPO="${1:-}"
 [[ "$REPO" == */* && "$REPO" != *" "* ]] || die "usage: $(basename "$0") owner/repo   (or --remove <name>)"
-case "$ENGINE" in mlx-serve|mometal) ;; *) die "ENGINE must be mlx-serve or mometal";; esac
+case "$ENGINE" in mlx-serve|mometal|dankattn) ;; *) die "ENGINE must be mlx-serve, mometal or dankattn";; esac
+[[ -n "$TRIAL_EFFORT" ]] || { [[ "$ENGINE" == dankattn ]] && TRIAL_EFFORT=high || TRIAL_EFFORT=medium; }
 case "$TRIAL_TESTS" in all|bench) ;; *) die "TRIAL_TESTS must be all or bench";; esac
 [[ -z "$TRIAL_SWEEP" || "$TRIAL_SWEEP" =~ ^[0-9,]+$ ]] || die "TRIAL_SWEEP must be token counts, e.g. 32768"
 [[ -z "$TRIAL_TAG" || "$TRIAL_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "TRIAL_TAG: letters, digits, . _ - only"
@@ -57,12 +64,22 @@ case "$TRIAL_TESTS" in all|bench) ;; *) die "TRIAL_TESTS must be all or bench";;
 NAME="${REPO##*/}"; DIR="$TRIAL_DIR/$NAME"; URL="http://127.0.0.1:$PORT"
 DRAFT_DIR=""; [[ -n "$DRAFT_REPO" ]] && DRAFT_DIR="$TRIAL_DIR/${DRAFT_REPO##*/}"
 SRC_DIR="$TRIAL_DIR/mometal-src"; CACHE_DIR="$TRIAL_DIR/mometal-cache"
+[[ "$ENGINE" == dankattn ]] && SRC_DIR="$TRIAL_DIR/dankattn-src"
 mkdir -p "$LOG_DIR" "$TRIAL_DIR"
 LOG="$LOG_DIR/$NAME-$ENGINE-$(date +%Y%m%d-%H%M%S).log"; SERVE_LOG="${LOG%.log}.serve.log"
 exec > >(tee -a "$LOG") 2>&1
 
 if [[ "$ENGINE" == mlx-serve ]]; then
   [[ -x "$SERVE_BIN" ]] || die "mlx-serve not found at $SERVE_BIN"
+elif [[ "$ENGINE" == dankattn ]]; then
+  command -v git >/dev/null || die "git not found"
+  xcode-select -p >/dev/null 2>&1 || die "Xcode command line tools not found (xcode-select --install)"
+  PY311=""
+  for c in python3.13 python3.12 python3.11 /opt/homebrew/bin/python3 python3; do
+    command -v "$c" >/dev/null 2>&1 || continue
+    "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null && { PY311="$(command -v "$c")"; break; }
+  done
+  [[ -n "$PY311" ]] || die "DankAttn needs Python 3.11+ (brew install python@3.12)"
 else
   command -v cmake >/dev/null || die "cmake not found (brew install cmake)"
   command -v git >/dev/null || die "git not found"
@@ -80,12 +97,14 @@ cleanup() {
   trap - EXIT INT TERM HUP
   if [[ -n "$SERVE_PID" ]] && kill -0 "$SERVE_PID" 2>/dev/null; then
     echo "→ Stopping the trial server (pid $SERVE_PID)"
+    pkill -TERM -P "$SERVE_PID" 2>/dev/null || true   # DankAttn's front end runs the engine as a child
     kill "$SERVE_PID" 2>/dev/null
     for _ in $(seq 1 60); do kill -0 "$SERVE_PID" 2>/dev/null || break; sleep 1; done
     kill -9 "$SERVE_PID" 2>/dev/null || true
   fi
+  if [[ "$ENGINE" == dankattn ]]; then pkill -f "$SRC_DIR/build/dankattn" 2>/dev/null || true; fi
   local d
-  for d in "$DIR" "$DRAFT_DIR" "$([[ "$ENGINE" == mometal ]] && echo "$SRC_DIR")" "$([[ "$ENGINE" == mometal ]] && echo "$CACHE_DIR")"; do
+  for d in "$DIR" "$DRAFT_DIR" "$([[ "$ENGINE" != mlx-serve ]] && echo "$SRC_DIR")" "$([[ "$ENGINE" == mometal ]] && echo "$CACHE_DIR")"; do
     [[ -n "$d" && -d "$d" ]] || continue
     if [[ "$KEEP" != 1 ]]; then
       echo "→ Removing $(tilde "$d") ($(du -sh "$d" 2>/dev/null | cut -f1))"; rm -rf "${d:?}"
@@ -107,7 +126,11 @@ trap 'exit 143' TERM HUP
 echo "→ Downloading $REPO to $(tilde "$DIR") (resumes if interrupted)"
 "$HF_BIN" download "$REPO" --local-dir "$DIR" >/dev/null || die "download failed"
 du -sh "$DIR" | sed 's/^/  /'
-[[ -f "$DIR/config.json" ]] || die "no config.json at the repo root; is this an MLX model folder?"
+if [[ "$ENGINE" == dankattn ]]; then
+  [[ -f "$DIR/manifest.json" ]] || die "no manifest.json at the repo root; is this a DankAttn pack?"
+else
+  [[ -f "$DIR/config.json" ]] || die "no config.json at the repo root; is this an MLX model folder?"
+fi
 if [[ -n "$DRAFT_REPO" ]]; then
   echo "→ Downloading drafter $DRAFT_REPO to $(tilde "$DRAFT_DIR")"
   "$HF_BIN" download "$DRAFT_REPO" --local-dir "$DRAFT_DIR" >/dev/null || die "drafter download failed"
@@ -128,6 +151,26 @@ if [[ "$ENGINE" == mometal ]]; then
   SERVE_BIN="$SRC_DIR/build/mometal"
   [[ -x "$SERVE_BIN" ]] || die "build finished but $SERVE_BIN is missing"
 fi
+if [[ "$ENGINE" == dankattn ]]; then
+  echo "→ Building DankAttn ($DANKATTN_REF) in $(tilde "$SRC_DIR")"
+  if [[ ! -d "$SRC_DIR/.git" ]]; then
+    git clone -q --filter=blob:none "$DANKATTN_GIT" "$SRC_DIR" || die "clone failed"
+  fi
+  git -C "$SRC_DIR" fetch -q origin 2>/dev/null || true
+  git -C "$SRC_DIR" checkout -q --detach "$DANKATTN_REF" 2>/dev/null \
+    || git -C "$SRC_DIR" checkout -q --detach "origin/$DANKATTN_REF" 2>/dev/null \
+    || die "no branch, tag or commit $DANKATTN_REF in $DANKATTN_GIT"
+  echo "  commit $(git -C "$SRC_DIR" log -1 --format='%h %ad %s' --date=short)"
+  ( cd "$SRC_DIR" && sh build.sh >/dev/null ) || die "DankAttn build failed (rerun with KEEP=1 and look in $(tilde "$SRC_DIR"))"
+  [[ -x "$SRC_DIR/build/dankattn" ]] || die "build finished but $SRC_DIR/build/dankattn is missing"
+  if [[ ! -x "$SRC_DIR/.venv/bin/python" ]]; then
+    "$PY311" -m venv "$SRC_DIR/.venv" || die "venv failed"
+    "$SRC_DIR/.venv/bin/pip" install --quiet --upgrade pip >/dev/null
+    "$SRC_DIR/.venv/bin/pip" install --quiet -r "$SRC_DIR/requirements.txt" || die "pip install failed"
+  fi
+  echo "  python $("$SRC_DIR/.venv/bin/python" -V 2>&1 | cut -d' ' -f2)"
+  SERVE_BIN="$SRC_DIR/.venv/bin/python"
+fi
 
 if [[ "$STOP_FLASH" == 1 ]]; then
   echo "→ Stopping Flash and Gemma for the trial (both models unloaded)"
@@ -142,6 +185,9 @@ fi
 if [[ "$ENGINE" == mlx-serve ]]; then
   ARGS=(--model "$DIR" --host 127.0.0.1 --port "$PORT" --ctx-size "$CTX" --max-concurrent 1 --metrics)
   if [[ -n "$DRAFT_DIR" ]]; then ARGS+=(--drafter "$DRAFT_DIR"); elif [[ "$MTP" == 1 ]]; then ARGS+=(--mtp); fi
+elif [[ "$ENGINE" == dankattn ]]; then
+  ARGS=("$SRC_DIR/server/dankattn_server.py" --pack "$DIR" --engine "$SRC_DIR/build/dankattn" --port "$PORT" \
+        --cap "$CTX" --model-id "$NAME")
 else
   ARGS=(serve --model "$DIR" --ane-models off --max-seq "$CTX" --kv-bits 8 --host 127.0.0.1 --port "$PORT")
   [[ -n "$DRAFT_DIR" ]] && ARGS+=(--dflash "$DRAFT_DIR")
@@ -165,7 +211,7 @@ echo "  serving \"$ID\" (pid $SERVE_PID)"
 grep -iE 'mtp|draft|dflash|ane|metal4|nax' "$SERVE_LOG" | head -5 | sed 's/^/  log: /'
 command -v vm_stat >/dev/null && vm_stat | awk '/Pages wired/{gsub("\\.","",$4); printf "  wired now: %.1f GB\n", $4*16384/1e9}'
 
-LABEL="trial-$NAME"; [[ "$ENGINE" == mometal ]] && LABEL="trial-mometal-$NAME"
+LABEL="trial-$NAME"; [[ "$ENGINE" != mlx-serve ]] && LABEL="trial-$ENGINE-$NAME"
 [[ -n "$TRIAL_TAG" ]] && LABEL="$LABEL-$TRIAL_TAG"
 echo "→ llm-bench"
 BENCH=(--model "$ID" --url "$URL/v1" --label "$LABEL")
@@ -173,9 +219,9 @@ BENCH=(--model "$ID" --url "$URL/v1" --label "$LABEL")
 python3 "$BIN/llm-bench.py" "${BENCH[@]}" | grep -E 'run [0-9]|Share|llm-bench v2'
 if [[ "$TRIAL_TESTS" == bench ]]; then echo "✓ bench-only trial of $REPO on $ENGINE done"; exit 0; fi
 echo "→ grade, base tier (1 run)"
-python3 "$BIN/llm-compare.py" grade --label "$LABEL" --url "$URL/v1" --model "$ID" | grep -E 'FAIL|passed|Saved'
+python3 "$BIN/llm-compare.py" grade --label "$LABEL" --url "$URL/v1" --model "$ID" --effort "$TRIAL_EFFORT" | grep -E 'FAIL|passed|Saved'
 echo "→ grade, hard tier ($HARD_RUNS runs)"
-python3 "$BIN/llm-compare.py" grade --label "$LABEL-hard" --url "$URL/v1" --model "$ID" --tier hard --runs "$HARD_RUNS"
+python3 "$BIN/llm-compare.py" grade --label "$LABEL-hard" --url "$URL/v1" --model "$ID" --effort "$TRIAL_EFFORT" --tier hard --runs "$HARD_RUNS"
 echo "→ against Flash"
 python3 "$BIN/llm-compare.py" grade-diff "$BASELINE" "$LABEL" | tail -3
 python3 "$BIN/llm-compare.py" grade-diff "$BASELINE-hard" "$LABEL-hard"

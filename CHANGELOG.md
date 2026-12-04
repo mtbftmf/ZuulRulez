@@ -2,6 +2,20 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-04
+- model-trial.sh `ENGINE=dankattn`: clones github.com/Dankpaws/DankAttn at `DANKATTN_REF` into `~/llm-trial/dankattn-src`,
+  builds it (`build.sh`, clang++/Metal), makes a Python 3.11+ venv there from its requirements, and serves a DankAttn
+  pack (manifest.json; its own format, not MLX) on :11236 with its FastAPI front end, which runs the engine as a child;
+  cleanup stops both and removes the source, venv and pack. `TRIAL_EFFORT` sets the grading effort; it defaults to
+  `high` for DankAttn because Qwen4 templates accept only xhigh/high/low/off (DankAttn itself maps OpenAI medium to
+  high). Why: DankAttn v2026.12.03.1 shipped day-0 Qwen4-35B-A3B (W4-g64, ~21 GB mapped, text only, M5 Ultra and
+  32 GB MacBook numbers only). Code read before use: MIT, loopback-only servers, no sudo, curl only for URL-given
+  model paths. Result: tested with stand-ins (build, venv, both tiers, child engine stopped, nothing left).
+- Fan test, Dec 1: no thermal throttling on the M5 Max. Three back-to-back 182,536-token Flash prefills (~4 min)
+  read 2,415/2,459/2,459 tok/s with fans on Auto and 2,459/2,454/2,461 at 3,600+ rpm (Macs Fan Control); GPU held
+  1.60-1.615 GHz of 1.62 at ~67-80 W, thermal pressure Nominal. GPU residency alternated ~83%/~91% during long
+  prefill: idle time at full clock, an engine matter, not cooling. Fans stay on Auto.
+
 ## 2026-12-02
 - `docs`: record the internal-vs-RAID0 fio comparison and correct the stripe's stated role in the Storage row of
   `m5/docs/M5_MAX_SYSTEM_PROFILE.md`. Why: only the Nov 4 dd figures were in the repo, and the row said the stripe
