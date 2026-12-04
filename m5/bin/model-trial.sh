@@ -19,6 +19,9 @@
 #   Python 3.11+ venv inside ~/llm-trial/dankattn-src and serves a DankAttn pack (manifest.json, not MLX), e.g.
 #   ENGINE=dankattn model-trial.sh Dankpaws/Qwen4-35B-A3B-DankAttn-w4g64. Qwen4 templates accept reasoning
 #   effort xhigh/high/low/off only, so grading uses TRIAL_EFFORT=high there (DankAttn maps OpenAI medium to high).
+#   TRIAL_PIP_PINS (default "opentelemetry-api<1.46": 1.46.0, released 2026-12-04, breaks FastAPI's telemetry and
+#   every request then fails with HTTP 500) is installed after its requirements; set it empty once fixed upstream.
+#   TRIAL_LOAD_TIMEOUT=600 seconds to wait for a model; a server answering HTTP 5xx for 30 s stops the trial early.
 #   Same model on two engines:  KEEP=1 DRAFT_REPO=d/r model-trial.sh m/r, then ENGINE=mometal DRAFT_REPO=d/r model-trial.sh m/r
 # Settings (environment): TRIAL_PORT=11236  TRIAL_CTX=131072  HARD_RUNS=3  MTP=1 (0 = no --mtp)
 #   KEEP=1 keeps the download for another run   STOP_GEMMA=0 leaves Gemma running (watch memory)
@@ -43,6 +46,7 @@ MOMETAL_GIT="${MOMETAL_GIT:-https://github.com/tinjakr/mometal}"; MOMETAL_REF="$
 MOMETAL_CACHE="${MOMETAL_CACHE:-1}"
 DANKATTN_GIT="${DANKATTN_GIT:-https://github.com/Dankpaws/DankAttn}"; DANKATTN_REF="${DANKATTN_REF:-main}"
 TRIAL_EFFORT="${TRIAL_EFFORT:-}"
+TRIAL_PIP_PINS="${TRIAL_PIP_PINS-opentelemetry-api<1.46}"; TRIAL_LOAD_TIMEOUT="${TRIAL_LOAD_TIMEOUT:-600}"
 TRIAL_TESTS="${TRIAL_TESTS:-all}"; TRIAL_SWEEP="${TRIAL_SWEEP:-}"; TRIAL_TAG="${TRIAL_TAG:-}"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -168,6 +172,11 @@ if [[ "$ENGINE" == dankattn ]]; then
     "$SRC_DIR/.venv/bin/pip" install --quiet --upgrade pip >/dev/null
     "$SRC_DIR/.venv/bin/pip" install --quiet -r "$SRC_DIR/requirements.txt" || die "pip install failed"
   fi
+  if [[ -n "$TRIAL_PIP_PINS" ]]; then
+    # shellcheck disable=SC2086
+    "$SRC_DIR/.venv/bin/pip" install --quiet $TRIAL_PIP_PINS || die "pip pin ($TRIAL_PIP_PINS) failed"
+  fi
+  echo "  $("$SRC_DIR/.venv/bin/pip" list 2>/dev/null | awk '/^(fastapi|opentelemetry-api|uvicorn) /{printf "%s %s  ", $1, $2}')"
   echo "  python $("$SRC_DIR/.venv/bin/python" -V 2>&1 | cut -d' ' -f2)"
   SERVE_BIN="$SRC_DIR/.venv/bin/python"
 fi
@@ -198,15 +207,24 @@ echo "→ Starting $ENGINE on $URL: $(tilde "${ARGS[*]}")"
 SERVE_PID=$!
 disown "$SERVE_PID" 2>/dev/null || true    # no "Terminated: 15" job notice when cleanup stops it
 printf "  waiting for the model to load "
-ID=""
-for _ in $(seq 1 300); do
+ID=""; ERRS=0; BODY="$LOG_DIR/.models-$$.json"
+for _ in $(seq 1 $((TRIAL_LOAD_TIMEOUT / 2))); do
   kill -0 "$SERVE_PID" 2>/dev/null || { echo; tail -20 "$SERVE_LOG"; die "$ENGINE exited during load (log above)"; }
-  ID="$(curl -fsS -m 3 "$URL/v1/models" 2>/dev/null | python3 -c 'import json,sys;d=json.load(sys.stdin)["data"];print(d[0]["id"] if d else "")' 2>/dev/null || true)"
-  [[ -n "$ID" ]] && break
+  CODE="$(curl -sS -m 3 -o "$BODY" -w '%{http_code}' "$URL/v1/models" 2>/dev/null || true)"
+  if [[ "$CODE" == 200 ]]; then
+    ID="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]))["data"];print(d[0]["id"] if d else "")' "$BODY" 2>/dev/null || true)"
+    [[ -n "$ID" ]] && break
+  elif [[ "$CODE" == 5* ]]; then
+    ERRS=$((ERRS + 1))
+    if (( ERRS >= 15 )); then
+      echo; tail -12 "$SERVE_LOG"; rm -f "$BODY"
+      die "server is up but every request fails with HTTP $CODE (log above)"
+    fi
+  fi
   printf "."; sleep 2
 done
-echo
-[[ -n "$ID" ]] || die "no model listed on $URL after 10 minutes (see $(tilde "$SERVE_LOG"))"
+rm -f "$BODY"; echo
+[[ -n "$ID" ]] || die "no model listed on $URL after ${TRIAL_LOAD_TIMEOUT}s (see $(tilde "$SERVE_LOG"))"
 echo "  serving \"$ID\" (pid $SERVE_PID)"
 grep -iE 'mtp|draft|dflash|ane|metal4|nax' "$SERVE_LOG" | head -5 | sed 's/^/  log: /'
 command -v vm_stat >/dev/null && vm_stat | awk '/Pages wired/{gsub("\\.","",$4); printf "  wired now: %.1f GB\n", $4*16384/1e9}'

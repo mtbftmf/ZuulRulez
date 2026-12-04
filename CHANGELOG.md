@@ -3,6 +3,17 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-04
+- DankAttn v2026.12.04 (8f0da2d), W4-g64 pack re-uploaded with a DFlash2 overlay drafter, Flash loaded: prefill
+  5,089 tok/s at 7.8K and 4,892 at 33K (2,994 and 2,866 at e9b5d81, ~1.7x), first ~116K pass 27.6 s (52.8), decode
+  152 tok/s in the 33K sweep (~125) and 94-120 on 512 tokens (about the same); wired 102.3 GB. Hard tier 31/36 in
+  7.1 min (32/36 in 8.6 yesterday; noise), base 19/20. Prefill is now about twice Flash's on mlx-serve.
+- W8 pack (48 GB, both models unloaded) never served: every request, /v1/models included, failed with HTTP 500
+  from FastAPI's telemetry (`get_logger() takes 1 positional argument`). Cause: opentelemetry-api 1.46.0, released
+  2026-12-04 17:20 UTC, between the W4 venv build (got 1.45.x, fine) and the W8 one; reproduced with a bare FastAPI
+  app (1.46.0 -> 500, 1.45.0 and 1.45.3 -> 200). model-trial.sh now installs `TRIAL_PIP_PINS` (default
+  `opentelemetry-api<1.46`) after a pack's requirements, prints the fastapi/opentelemetry/uvicorn versions, takes
+  `TRIAL_LOAD_TIMEOUT` (600 s), and stops after 30 s of HTTP 5xx instead of waiting the full timeout. Tested with a
+  stand-in that answers 500 (stopped in 33 s, nothing left) and with the pin (1.45.3 installed, served).
 - DankAttn trial, Qwen4-35B-A3B W4-g64 pack at e9b5d81 (v2026.12.03.1), Flash loaded and Gemma stopped: decode
   109.9/112.2/111.4 tok/s on 512 tokens (124-144 on shorter outputs), prefill 2,994 tok/s at 7.8K and 2,866 at 33K,
   TTFT 56 ms; the 116,391-token lookup took 52.8 s first time (1,521 output tokens) and 2.6-2.7 s on repeats. Base
