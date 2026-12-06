@@ -3,6 +3,18 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Vision tier, first runs (13 tasks x 3, thinking on; Qwen4 at effort high with Gemma stopped, Flash loaded):
+  Qwen4-35B-A3B MLX 4-bit on mlx-serve 26.12.2 36/39 in 3.6 min, Flash 35/39 in 3.3 min, Gemma 31/39 in 9.5 min.
+  Gemma lost the clock 0/3 (4:35-4:40), code 2/3 and counting 2/3 (both misses hit the 8192 cap on easy tasks);
+  Flash missed one clock. The serial number was 0/3 for all three: each read the O in "Q0O8" as a zero (DejaVu Sans
+  Mono's 0 has no dot, so only its width differs), and Qwen4 twice added spaces around the hyphens; the task ranks
+  nothing as drawn. Why: step 1 of the single-model plan, whether Qwen4 can take Gemma's vision route. Result: it
+  can; on these tasks it reads images better than Gemma and about as well as Flash, at Gemma's per-task speed or
+  better. Thinking-loop check after a report that the MLX 4-bit pack loops: across Qwen4's graded runs, cap hits
+  (all with no visible answer) were 0/20 base, 0/39 vision and 4/36 hard on mlx-serve (116K lookup, CSV parser,
+  multiplication x2), 2/36 hard on Splash and 1-2/36 on DankAttn, all on tasks where long reasoning is expected
+  (Flash also hits the cap on the multiplication). No loop on an easy task so far; reasoning text is not saved, so a
+  loop on a hard task can't be told from long reasoning yet.
 - llm-compare.py grade `--tier vision`: 13 image tasks with mechanical checks (bar chart 2nd largest, line chart
   minimum, invoice total from qty x price with the Amount column blank, receipt to JSON, which failing test matches a
   commit in a terminal screenshot, switches off in a settings screen, top-memory PID in a process list, output of a
