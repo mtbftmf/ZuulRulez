@@ -22,6 +22,10 @@
 #   TRIAL_PIP_PINS (default "opentelemetry-api<1.46": 1.46.0, released 2026-12-04, breaks FastAPI's telemetry and
 #   every request then fails with HTTP 500) is installed after its requirements; set it empty once fixed upstream.
 #   TRIAL_LOAD_TIMEOUT=600 seconds to wait for a model; a server answering HTTP 5xx for 30 s stops the trial early.
+#   ENGINE=splash serves an MLX or GGUF folder with Splash (github.com/incoai/splash, Homebrew incoai/tap/splash).
+#   It needs DRAFT_REPO (its DFlash2 draft, e.g. RadixArk/Qwen4-35B-A3B-Dflash2) so the draft stays in ~/llm-trial;
+#   SPLASH_DATA_DIR points at ~/llm-trial/splash-data. If Splash was not installed, the trial installs it and
+#   uninstalls it (and the tap) afterwards.
 #   Same model on two engines:  KEEP=1 DRAFT_REPO=d/r model-trial.sh m/r, then ENGINE=mometal DRAFT_REPO=d/r model-trial.sh m/r
 # Settings (environment): TRIAL_PORT=11236  TRIAL_CTX=131072  HARD_RUNS=3  MTP=1 (0 = no --mtp)
 #   KEEP=1 keeps the download for another run   STOP_GEMMA=0 leaves Gemma running (watch memory)
@@ -59,7 +63,8 @@ if [[ "${1:-}" == "--remove" ]]; then
 fi
 REPO="${1:-}"
 [[ "$REPO" == */* && "$REPO" != *" "* ]] || die "usage: $(basename "$0") owner/repo   (or --remove <name>)"
-case "$ENGINE" in mlx-serve|mometal|dankattn) ;; *) die "ENGINE must be mlx-serve, mometal or dankattn";; esac
+case "$ENGINE" in mlx-serve|mometal|dankattn|splash) ;; *) die "ENGINE must be mlx-serve, mometal, dankattn or splash";; esac
+[[ "$ENGINE" != splash || -n "$DRAFT_REPO" ]] || die "ENGINE=splash needs DRAFT_REPO (e.g. RadixArk/Qwen4-35B-A3B-Dflash2)"
 [[ -n "$TRIAL_EFFORT" ]] || { [[ "$ENGINE" == dankattn ]] && TRIAL_EFFORT=high || TRIAL_EFFORT=medium; }
 case "$TRIAL_TESTS" in all|bench) ;; *) die "TRIAL_TESTS must be all or bench";; esac
 [[ -z "$TRIAL_SWEEP" || "$TRIAL_SWEEP" =~ ^[0-9,]+$ ]] || die "TRIAL_SWEEP must be token counts, e.g. 32768"
@@ -69,12 +74,15 @@ NAME="${REPO##*/}"; DIR="$TRIAL_DIR/$NAME"; URL="http://127.0.0.1:$PORT"
 DRAFT_DIR=""; [[ -n "$DRAFT_REPO" ]] && DRAFT_DIR="$TRIAL_DIR/${DRAFT_REPO##*/}"
 SRC_DIR="$TRIAL_DIR/mometal-src"; CACHE_DIR="$TRIAL_DIR/mometal-cache"
 [[ "$ENGINE" == dankattn ]] && SRC_DIR="$TRIAL_DIR/dankattn-src"
+[[ "$ENGINE" == splash ]] && SRC_DIR="$TRIAL_DIR/splash-data"
 mkdir -p "$LOG_DIR" "$TRIAL_DIR"
 LOG="$LOG_DIR/$NAME-$ENGINE-$(date +%Y%m%d-%H%M%S).log"; SERVE_LOG="${LOG%.log}.serve.log"
 exec > >(tee -a "$LOG") 2>&1
 
 if [[ "$ENGINE" == mlx-serve ]]; then
   [[ -x "$SERVE_BIN" ]] || die "mlx-serve not found at $SERVE_BIN"
+elif [[ "$ENGINE" == splash ]]; then
+  command -v brew >/dev/null || die "Homebrew not found"
 elif [[ "$ENGINE" == dankattn ]]; then
   command -v git >/dev/null || die "git not found"
   xcode-select -p >/dev/null 2>&1 || die "Xcode command line tools not found (xcode-select --install)"
@@ -95,7 +103,7 @@ if curl -fsS -m 3 "$URL/v1/models" >/dev/null 2>&1; then die "something already 
 free_gb=$(df -g "$TRIAL_DIR" 2>/dev/null | awk 'NR==2{print $4}')
 [[ -z "$free_gb" || "$free_gb" -ge 40 ]] || die "only ${free_gb} GB free on the trial disk; need about 40"
 
-SERVE_PID=""; GEMMA_STOPPED=0; FLASH_STOPPED=0
+SERVE_PID=""; GEMMA_STOPPED=0; FLASH_STOPPED=0; SPLASH_INSTALLED=0; SPLASH_TAPPED=0
 cleanup() {
   local rc=$?
   trap - EXIT INT TERM HUP
@@ -107,6 +115,11 @@ cleanup() {
     kill -9 "$SERVE_PID" 2>/dev/null || true
   fi
   if [[ "$ENGINE" == dankattn ]]; then pkill -f "$SRC_DIR/build/dankattn" 2>/dev/null || true; fi
+  if [[ "$SPLASH_INSTALLED" == 1 && "$KEEP" != 1 ]]; then
+    echo "→ Uninstalling Splash (the trial installed it)"
+    brew uninstall --formula splash >/dev/null 2>&1 || echo "  brew uninstall splash failed; remove it by hand"
+    [[ "$SPLASH_TAPPED" == 1 ]] && { brew untap incoai/tap >/dev/null 2>&1 || true; }
+  fi
   local d
   for d in "$DIR" "$DRAFT_DIR" "$([[ "$ENGINE" != mlx-serve ]] && echo "$SRC_DIR")" "$([[ "$ENGINE" == mometal ]] && echo "$CACHE_DIR")"; do
     [[ -n "$d" && -d "$d" ]] || continue
@@ -155,6 +168,17 @@ if [[ "$ENGINE" == mometal ]]; then
   SERVE_BIN="$SRC_DIR/build/mometal"
   [[ -x "$SERVE_BIN" ]] || die "build finished but $SERVE_BIN is missing"
 fi
+if [[ "$ENGINE" == splash ]]; then
+  if ! command -v splash >/dev/null 2>&1; then
+    echo "→ Installing Splash (brew install incoai/tap/splash; removed afterwards)"
+    brew tap | grep -qx 'incoai/tap' || SPLASH_TAPPED=1
+    SPLASH_INSTALLED=1
+    HOMEBREW_NO_AUTO_UPDATE=1 brew install incoai/tap/splash >/dev/null || die "brew install incoai/tap/splash failed"
+  fi
+  SERVE_BIN="$(command -v splash)"
+  echo "  $("$SERVE_BIN" --version 2>/dev/null | head -1)"
+  export SPLASH_DATA_DIR="$SRC_DIR"; mkdir -p "$SRC_DIR"
+fi
 if [[ "$ENGINE" == dankattn ]]; then
   echo "→ Building DankAttn ($DANKATTN_REF) in $(tilde "$SRC_DIR")"
   if [[ ! -d "$SRC_DIR/.git" ]]; then
@@ -194,6 +218,9 @@ fi
 if [[ "$ENGINE" == mlx-serve ]]; then
   ARGS=(--model "$DIR" --host 127.0.0.1 --port "$PORT" --ctx-size "$CTX" --max-concurrent 1 --metrics)
   if [[ -n "$DRAFT_DIR" ]]; then ARGS+=(--drafter "$DRAFT_DIR"); elif [[ "$MTP" == 1 ]]; then ARGS+=(--mtp); fi
+elif [[ "$ENGINE" == splash ]]; then
+  ARGS=(serve --model "$NAME" --model-dir "$DIR" --draft-model "$DRAFT_DIR" --host 127.0.0.1 --port "$PORT"
+        --max-context "$((CTX / 1024))K" --idle-release off)
 elif [[ "$ENGINE" == dankattn ]]; then
   ARGS=("$SRC_DIR/server/dankattn_server.py" --pack "$DIR" --engine "$SRC_DIR/build/dankattn" --port "$PORT" \
         --cap "$CTX" --model-id "$NAME")
@@ -226,7 +253,7 @@ done
 rm -f "$BODY"; echo
 [[ -n "$ID" ]] || die "no model listed on $URL after ${TRIAL_LOAD_TIMEOUT}s (see $(tilde "$SERVE_LOG"))"
 echo "  serving \"$ID\" (pid $SERVE_PID)"
-grep -iE 'mtp|draft|dflash|ane|metal4|nax' "$SERVE_LOG" | head -5 | sed 's/^/  log: /'
+grep -iE 'mtp|draft|dflash|ane|metal4|nax|ready' "$SERVE_LOG" | head -5 | sed 's/^/  log: /'
 command -v vm_stat >/dev/null && vm_stat | awk '/Pages wired/{gsub("\\.","",$4); printf "  wired now: %.1f GB\n", $4*16384/1e9}'
 
 LABEL="trial-$NAME"; [[ "$ENGINE" != mlx-serve ]] && LABEL="trial-$ENGINE-$NAME"

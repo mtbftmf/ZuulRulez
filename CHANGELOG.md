@@ -2,6 +2,16 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-06
+- model-trial.sh `ENGINE=splash`: serves an MLX or GGUF folder with Splash (incoai/splash, `splash serve --model-dir
+  --draft-model`), with `SPLASH_DATA_DIR` in `~/llm-trial/splash-data`. It requires `DRAFT_REPO` (Splash pairs every
+  model with a DFlash2 draft; RadixArk/Qwen4-35B-A3B-Dflash2 for Qwen4) so nothing lands in the shared Hugging Face
+  cache. If Splash is not installed, the trial installs it with Homebrew and uninstalls it and the incoai tap
+  afterwards. Why: mlx-serve 26.12.1 added Qwen4-35B-A3B (MLX packs, vision, tool calls, Qwen4 efforts) and a
+  Splash 1.7.7 user reported 161-289 tok/s on an M5 Pro with the same MLX 4-bit pack, so the plan compares one
+  pack on both engines against a re-baselined Flash on 26.12. Result: tested with stand-ins (missing draft refused,
+  install, serve, both tiers, uninstall and untap, nothing left).
+
 ## 2026-12-04
 - DankAttn v2026.12.04 (8f0da2d), W4-g64 pack re-uploaded with a DFlash2 overlay drafter, Flash loaded: prefill
   5,089 tok/s at 7.8K and 4,892 at 33K (2,994 and 2,866 at e9b5d81, ~1.7x), first ~116K pass 27.6 s (52.8), decode
