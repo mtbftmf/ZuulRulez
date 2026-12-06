@@ -8,6 +8,7 @@ Web dashboard: https://<studio-hostname>.local:9443 (loopback bind; direct :9090
 """
 
 import tkinter as tk
+import sys
 import subprocess
 import threading
 import psutil
@@ -49,7 +50,7 @@ _load_env_file()
 
 UPDATE_MS       = 5000
 PM_INTERVAL     = 5
-TPS_GRAPH_SCALE = 150.0     # 150 t/s = 100% of graph (mlx-serve: g4 ~142, fls ~93)
+TPS_GRAPH_SCALE = 150.0     # 150 t/s = 100% of graph (mlx-serve: g4 ~142, fls ~93, q4 8-bit ~135)
 WIN_WIDTH       = 360
 WIN_HEIGHT      = 455       # 12 stat rows + taller graph
 STATS_HEIGHT    = 290
@@ -72,10 +73,36 @@ MAX_HISTORY     = 25920
 GRAPH_WINDOW    = 36000     # 10h desktop window (web JS uses its own WS=129600)
 WEB_PORT        = 9090
 EFF_GRAPH_SCALE = 10.0      # 10 tok/s/W = 100% of graph; at 141 t/s / 49W = 2.9 tok/s/W = 29%
-MLX_SERVERS       = {      # row key -> mlx-serve base URL (both localhost-only)
-    "g4":  os.environ.get("MONITOR_G4_URL",  "http://127.0.0.1:11235"),   # Gemma 4
-    "fls": os.environ.get("MONITOR_FLS_URL", "http://127.0.0.1:11234"),   # Flash-Next
-}
+# Model rows follow the MacLLM stack mode (~/.config/macllm-stack/mode, written by llm-stack.py):
+#   classic: Gemma 4 on :11235 (💎) and Flash-Next on :11234 (🌩)
+#   qwen4:   Qwen4-35B-A3B alone on :11234 (MONITOR_Q4_ICON, default 🌪); no Gemma row
+# Rows are fixed at start-up; when the mode file changes, the monitor saves history and peaks and
+# restarts itself (same PID, os.execv) with the new rows. Peaks are per row key, so Qwen4 ("q4")
+# never overwrites Flash's ("fls").
+STACK_MODE_FILE = _env_path("MONITOR_STACK_MODE_FILE", "~/.config/macllm-stack/mode")
+Q4_ICON         = os.environ.get("MONITOR_Q4_ICON", "🌪")
+
+
+def stack_mode():
+    try:
+        with open(STACK_MODE_FILE) as f:
+            return f.read().strip() or "classic"
+    except OSError:
+        return "classic"
+
+
+def model_rows(mode):
+    """[(row key, mlx-serve base URL, icon, STAT_COLORS key)] for a stack mode; all localhost-only."""
+    if mode == "qwen4":
+        return [("q4", os.environ.get("MONITOR_Q4_URL", "http://127.0.0.1:11234"), Q4_ICON, "Q4")]
+    return [("g4",  os.environ.get("MONITOR_G4_URL",  "http://127.0.0.1:11235"), "💎", "G4"),
+            ("fls", os.environ.get("MONITOR_FLS_URL", "http://127.0.0.1:11234"), "🌩", "FLS")]
+
+
+BOOT_MODE   = stack_mode()
+MODEL_ROWS  = model_rows(BOOT_MODE)
+MLX_SERVERS = {key: url for key, url, _icon, _ck in MODEL_ROWS}   # row key -> mlx-serve base URL
+MINI_ROWS   = 4 + len(MODEL_ROWS)   # MEM + GPU + SWP + model rows + restore arrow
 MLX_POLL_INTERVAL = 5       # seconds between mlx-serve metrics polls
 MLX_PEAK_MIN_TOK  = 64      # a completion must emit at least this many tokens to set the
                             # lifetime peak. Warmup repeat_token runs hit ~165 tok/s on a
@@ -115,6 +142,7 @@ STAT_COLORS = {
     "EFF": "#88aaff",   # 8.78:1
     "G4":  "#ffffff",   #  white — Gemma t/s (brightest on dark bg)
     "FLS": "#e57ce5",   #  light magenta — Flash t/s (matches graph TPS line)
+    "Q4":  "#e57ce5",   #  light magenta — Qwen4 t/s, the one model in qwen4 mode (matches graph TPS line)
 }
 
 PRESSURE_COLORS = {"Green": "#00e676", "Yellow": "#ffd600", "Red": "#ff1744"}
@@ -254,9 +282,9 @@ def _parse_vm_stat(vm_output):
     return values
 
 
-# ── mlx-serve metrics (Gemma and Flash) ──────────────────────────────────────
+# ── mlx-serve metrics (Gemma and Flash, or Qwen4 alone) ───────────────────────
 #
-# Both models run in their own mlx-serve (LM Studio was removed Nov 3, 2026).
+# Each model runs in its own mlx-serve (LM Studio was removed Nov 3, 2026); MODEL_ROWS lists them.
 # Per server, from GET /metrics.json every MLX_POLL_INTERVAL seconds:
 #   decode t/s = Δhistograms.output_tokens.sum / Δhistograms.decode_time_seconds.sum
 #                (requests finished since the last poll)
@@ -844,8 +872,8 @@ canvas { background:#0a0a0f;border:1px solid #ff6eb4;width:100%;height:160px;dis
   <span class="label" style="color:#ff8c00">SWP</span><span class="value" style="color:#ff8c00" id="v-SWP">…</span>
   <span class="label" id="l-THM" style="color:#00e676">THM</span><span class="value" id="v-THM" style="color:#00e676">…</span>
   <span class="label" style="color:#88aaff">T/W</span><span class="value" style="color:#88aaff" id="v-EFF">…</span>
-  <span class="label" id="l-G4" style="color:#ffffff">💎</span><span class="value" id="v-G4" style="color:#ffffff">…</span>
-  <span class="label" id="l-FLS" style="color:#c060e0">🌩</span><span class="value" id="v-FLS" style="color:#c060e0">…</span>
+{% for m in models %}  <span class="label" id="l-{{ m.id }}" style="color:{{ m.color }}">{{ m.icon }}</span><span class="value" id="v-{{ m.id }}" style="color:{{ m.color }}">…</span>
+{% endfor %}
 </div>
 <div class="graph-wrap">
   <div class="graph-title">MEM + GPU + SWP + MEM-Δ + T/W + TPS + PWR 10h</div>
@@ -862,7 +890,7 @@ canvas { background:#0a0a0f;border:1px solid #ff6eb4;width:100%;height:160px;dis
 </div>
 <div class="updated" id="updated">Updated: …</div>
 <script>
-const WS=36000,PAD=30,ES=10,TS=150,PS=100000;
+const WS=36000,PAD=30,ES=10,TS=150,PS=100000,ROWS="{{ rows_sig }}";
 function drawGraph(mem,gpu,swp,eff,tps,pwr){
   const cv=document.getElementById('graph'),ctx=cv.getContext('2d');
   cv.width=cv.offsetWidth;cv.height=160;
@@ -927,12 +955,12 @@ function upd(d){
   document.getElementById('v-THM').textContent=d.THM;
   document.getElementById('v-THM').style.color=d.THM_COLOR;
   document.getElementById('l-THM').style.color=d.THM_COLOR;
-  document.getElementById('v-G4').textContent=d.G4 ? d.G4+' t/s' : d.G4;
-  document.getElementById('v-G4').style.color=d.G4_COLOR;
-  document.getElementById('l-G4').style.color=d.G4_COLOR;
-  document.getElementById('v-FLS').textContent=d.FLS ? d.FLS+' t/s' : d.FLS;
-  document.getElementById('v-FLS').style.color=d.FLS_COLOR;
-  document.getElementById('l-FLS').style.color=d.FLS_COLOR;
+  if((d.models||[]).map(m=>m.id).join(',')!==ROWS){location.reload();return;}  // stack mode changed: new rows
+  (d.models||[]).forEach(m=>{
+    const v=document.getElementById('v-'+m.id),l=document.getElementById('l-'+m.id);
+    if(v){v.textContent=m.text&&m.text!=='—'?m.text+' t/s':m.text;v.style.color=m.color;}
+    if(l)l.style.color=m.color;
+  });
   document.getElementById('updated').textContent='Updated: '+d.updated;
   drawGraph(d.mem_history,d.gpu_history,d.swp_history,d.eff_history,d.tps_history,d.pwr_history);
 }
@@ -945,6 +973,22 @@ window.addEventListener('resize',()=>fetch('/api').then(r=>r.json()).then(d=>
   drawGraph(d.mem_history,d.gpu_history,d.swp_history,d.eff_history,d.tps_history,d.pwr_history)));
 </script></body></html>"""
 
+def _models_json():
+    """Model rows for the web page: id (STAT_COLORS key), icon, t/s text and colour."""
+    return [{"id": ck, "icon": icon, "text": get_model_display(key), "color": get_model_color(key, ck)}
+            for key, _url, icon, ck in MODEL_ROWS]
+
+
+def _restart_for_mode():
+    """The stack mode changed: keep history and peaks, then re-exec with the new rows (same PID)."""
+    log.warning("stack mode %s -> %s: restarting with new model rows", BOOT_MODE, stack_mode())
+    try:
+        _save_history()
+        _save_peaks()
+    finally:
+        os.execv(sys.executable, [sys.executable] + sys.argv)
+
+
 @flask_app.route("/")
 def dashboard():
     mt, mc = get_memory_pressure(); tt, tc = get_thermal()
@@ -955,9 +999,8 @@ def dashboard():
         stats={"USE":get_cpu_usage(),"RAM":get_ram_used_gb(),"MEM":mt,"MEM_COLOR":mc,
                "SSD":get_ssd_usage(),"GHz":get_cpu_freq_ghz(),"GPU":get_gpu_residency(),
                "PWR":get_cpu_power(),"SWP":get_swap_used(),"THM":tt,"THM_COLOR":tc,
-               "EFF":get_efficiency(),
-               "G4":get_model_display("g4"), "G4_COLOR":get_model_color("g4", "G4"),
-               "FLS":get_model_display("fls"), "FLS_COLOR":get_model_color("fls", "FLS")},
+               "EFF":get_efficiency()},
+        models=_models_json(), rows_sig=",".join(ck for _k, _u, _i, ck in MODEL_ROWS),
         mem_history=ms,gpu_history=gs,swp_history=ss,eff_history=es,tps_history=ts,pwr_history=ps,
         updated=time.strftime("%Y-%m-%d %H:%M:%S"))
 
@@ -972,8 +1015,7 @@ def api():
         "SSD":get_ssd_usage(),"GHz":get_cpu_freq_ghz(),"GPU":get_gpu_residency(),
         "PWR":get_cpu_power(),"SWP":get_swap_used(),"THM":tt,"THM_COLOR":tc,
         "EFF":get_efficiency(),
-        "G4":get_model_display("g4"), "G4_COLOR":get_model_color("g4", "G4"),
-        "FLS":get_model_display("fls"), "FLS_COLOR":get_model_color("fls", "FLS"),
+        "models":_models_json(),
         "mem_history":ms,"gpu_history":gs,"swp_history":ss,
         "eff_history":es,"tps_history":ts,"pwr_history":ps,
         "updated":time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -999,7 +1041,7 @@ class MonitorApp:
         _mini_x = _ws.get("mini_x"); _mini_y = _ws.get("mini_y")
         _was_minimized = _ws.get("minimized", False)
 
-        _mini_h = MINI_ROW_H * 6   # MEM + GPU + SWP + g4 + fls + restore arrow
+        _mini_h = MINI_ROW_H * MINI_ROWS   # MEM + GPU + SWP + model rows + restore arrow
         if _was_minimized and _mini_x is not None and _mini_y is not None:
             root.geometry(f"{MINI_WIDTH}x{_mini_h}+{_mini_x}+{_mini_y}")
         elif _x is not None and _y is not None:
@@ -1048,15 +1090,15 @@ class MonitorApp:
         stats = [
             ("USE","USE"),("RAM","RAM"),("MEM","🧠"),("SSD","SSD"),
             ("GHz","GHz"),("GPU","GPU"),("PWR","⚡"),("SWP","SWP"),
-            ("THM","THM"),("EFF","T/W"),("G4","💎"),("FLS","🌩"),
-        ]
+            ("THM","THM"),("EFF","T/W"),
+        ] + [(ck, icon) for _key, _url, icon, ck in MODEL_ROWS]
         self.value_items = {}
         row_start_y = 38
         row_h = (STATS_HEIGHT - row_start_y - 22) // len(stats)
         for i, (key, prefix) in enumerate(stats):
             y = row_start_y + i * row_h + row_h // 2
             color = STAT_COLORS[key]
-            tags = {"FLS": ("fls_label",), "G4": ("g4_label",)}.get(key, ())
+            tags = {ck: (f"{k}_label",) for k, _u, _i, ck in MODEL_ROWS}.get(key, ())
             self.canvas.create_text(12, y, text=prefix,
                 font=(FONT_FAMILY, FONT_SIZE-1, "bold"), fill=color, anchor="w",
                 tags=tags)
@@ -1082,7 +1124,7 @@ class MonitorApp:
         self._graph_img_id = self.canvas.create_image(gx+1, gy+1, anchor="nw")
 
         # Mini strip — vertical stack
-        _mini_h = MINI_ROW_H * 6
+        _mini_h = MINI_ROW_H * MINI_ROWS
         self._mini_frame = tk.Frame(root, bg=BG_COLOR, width=MINI_WIDTH)
         self._mini_mem = tk.Label(self._mini_frame, text="MEM:…",
             font=(FONT_FAMILY, 9, "bold"), fg=PRESSURE_COLORS["Green"], bg=BG_COLOR, anchor="w")
@@ -1090,16 +1132,15 @@ class MonitorApp:
             font=(FONT_FAMILY, 9, "bold"), fg=STAT_COLORS["GPU"], bg=BG_COLOR, anchor="w")
         self._mini_swp = tk.Label(self._mini_frame, text="SWP:…",
             font=(FONT_FAMILY, 9, "bold"), fg=STAT_COLORS["SWP"], bg=BG_COLOR, anchor="w")
-        self._mini_g4  = tk.Label(self._mini_frame, text="💎:…",
-            font=(FONT_FAMILY, 9, "bold"), fg=STAT_COLORS["G4"],  bg=BG_COLOR, anchor="w")
-        self._mini_fls = tk.Label(self._mini_frame, text="🌩:…",
-            font=(FONT_FAMILY, 9, "bold"), fg=STAT_COLORS["FLS"], bg=BG_COLOR, anchor="w")
+        self._mini_models = [(key, icon, ck, tk.Label(self._mini_frame, text=f"{icon}:…",
+                                  font=(FONT_FAMILY, 9, "bold"), fg=STAT_COLORS[ck], bg=BG_COLOR, anchor="w"))
+                             for key, _url, icon, ck in MODEL_ROWS]
         self._mini_rst = tk.Label(self._mini_frame, text="▼ expand",
             font=(FONT_FAMILY, 7, "bold"), fg=BORDER_COLOR, bg=BG_COLOR, cursor="hand2", anchor="w")
         self._mini_rst.bind("<Button-1>", lambda e: self._toggle_minimize())
         self._mini_frame.bind("<Button-1>", lambda e: self._toggle_minimize())
         self._mini_frame.configure(cursor="hand2")
-        for w in [self._mini_mem, self._mini_gpu, self._mini_swp, self._mini_g4, self._mini_fls, self._mini_rst]:
+        for w in [self._mini_mem, self._mini_gpu, self._mini_swp] + [m[3] for m in self._mini_models] + [self._mini_rst]:
             w.pack(side="top", fill="x", padx=4)
             w.bind("<Button-1>", lambda e: self._toggle_minimize())
 
@@ -1110,7 +1151,7 @@ class MonitorApp:
             self._minimized = True
             self._min_btn.place_forget()
             self.canvas.place_forget()
-            _mini_h = MINI_ROW_H * 6
+            _mini_h = MINI_ROW_H * MINI_ROWS
             self._mini_frame.place(x=0, y=0, width=MINI_WIDTH, height=_mini_h)
 
         root.after(3000, lambda: setattr(self, "_startup", False))
@@ -1140,7 +1181,7 @@ class MonitorApp:
         else:
             self._min_btn.place_forget()
             self.canvas.place_forget()
-            _mini_h = MINI_ROW_H * 6
+            _mini_h = MINI_ROW_H * MINI_ROWS
             self._mini_frame.place(x=0, y=0, width=MINI_WIDTH, height=_mini_h)
             self.root.geometry(f"{MINI_WIDTH}x{_mini_h}")
             self._minimized = True
@@ -1157,6 +1198,8 @@ class MonitorApp:
         self.canvas.itemconfig(self._graph_img_id, image=self._graph_photo)
 
     def update_stats(self):
+        if stack_mode() != BOOT_MODE:
+            _restart_for_mode()
         pressure, mem_color = get_memory_pressure()
         mem_pct             = get_mem_pct()
         gui_mem_color       = get_mem_color()
@@ -1175,14 +1218,11 @@ class MonitorApp:
             self.canvas.itemconfig(self.value_items["MEM"], text=pressure, fill=mem_color)
             self.canvas.itemconfig(self.value_items["THM"], text=thm_txt, fill=thm_color)
             self.canvas.itemconfig(self.value_items["EFF"], text=get_efficiency())
-            g4_color  = get_model_color("g4", "G4")
-            fls_color = get_model_color("fls", "FLS")
-            self.canvas.itemconfig(self.value_items["G4"],  text=get_model_display("g4", compact=True),  fill=g4_color)
-            self.canvas.itemconfig(self.value_items["FLS"], text=get_model_display("fls", compact=True), fill=fls_color)
-            for item_id in self.canvas.find_withtag("g4_label"):
-                self.canvas.itemconfig(item_id, fill=g4_color)
-            for item_id in self.canvas.find_withtag("fls_label"):
-                self.canvas.itemconfig(item_id, fill=fls_color)
+            for key, _url, _icon, ck in MODEL_ROWS:
+                color = get_model_color(key, ck)
+                self.canvas.itemconfig(self.value_items[ck], text=get_model_display(key, compact=True), fill=color)
+                for item_id in self.canvas.find_withtag(f"{key}_label"):
+                    self.canvas.itemconfig(item_id, fill=color)
             self._graph_counter += 1
             if self._graph_counter >= 3:   # redraw every 15 s (3 × 5 s ticks)
                 self.draw_graph()
@@ -1191,10 +1231,8 @@ class MonitorApp:
             self._mini_mem.config(text=f"MEM:{mem_pct}", fg=gui_mem_color)
             self._mini_gpu.config(text=f"GPU:{gpu_txt}")
             self._mini_swp.config(text=f"SWP:{swp_txt}")
-            self._mini_g4.config(text=f"💎:{get_model_display('g4', compact=True)}",
-                                 fg=get_model_color('g4', 'G4'))
-            self._mini_fls.config(text=f"🌩:{get_model_display('fls', compact=True)}",
-                                  fg=get_model_color('fls', 'FLS'))
+            for key, icon, ck, label in self._mini_models:
+                label.config(text=f"{icon}:{get_model_display(key, compact=True)}", fg=get_model_color(key, ck))
 
         self._save_counter += 1
         if self._save_counter >= 24:

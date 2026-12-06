@@ -4,6 +4,18 @@ All notable changes to the Mac Studio System Monitor are listed here,
 newest first. Format: `YYYY-MM-DD — what changed, why, measured result`.
 
 ---
+## 2026-12-06
+- mac_monitor: model rows follow MacLLM's stack mode (`~/.config/macllm-stack/mode`, `MONITOR_STACK_MODE_FILE`).
+  classic keeps 💎 Gemma (:11235) and 🌩 Flash (:11234); qwen4 shows one 🌪 Qwen4 row (:11234, `MONITOR_Q4_URL`,
+  icon `MONITOR_Q4_ICON`, colour of the graph's TPS line) and no longer polls :11235. Panel, mini strip and web page
+  build their model rows from one list (`MODEL_ROWS`); `/api` returns `models` (id, icon, text, colour) in place of
+  the G4/FLS keys. When the mode file changes, the monitor saves history and peaks and re-execs itself (same PID)
+  with the new rows, and an open web page reloads on its next poll. Peaks stay per row key, so Qwen4's (`q4`) never
+  overwrite Flash's (`fls`). Why: MacLLM switched to Qwen4-35B-A3B alone on Dec 6 and the Gemma row stood empty.
+  Result: tested with Tk stubbed (both modes: panel rows, mini strip, `/` and `/api`; a mode change triggers the
+  re-exec) and the page script under Node (row text and colour, idle dash, reload on a new row set); not yet run
+  on the Studio.
+
 ## 2026-11-18 
 - mac_monitor: Web graph power series + legend dot #ffd700 -> #e0e8e8 — gold saturated the plot (dense ~10.5s series spanning full width); off-white per file's contrast discipline (#555->#aaa delta precedent), distinct from GPU #b4b4bc and delta #aaaaaa; stats row and PWR constant deliberately stay gold (desktop row is gold; parity means the graph). Measured: py_compile OK; stray paren + inline-JS # comment caught by post-vi line read pre-restart; bootstrap error 5 on bootout removal race, clean retry after print confirmed unregistered; /api liveness 6.3s; all 7 series render power off-white at :9443.
 - mbp_monitor: DEPLOYED to canary 2026-11-18 13:36 EST — gui-domain LaunchAgent com.user.mbpmonitor, Homebrew python 3.13.14, logs /tmp/mbpmonitor.*. py_compile OK; new PID per restart (46798->47084->47434); parse mode combined (live match). Peaks schema 1: 1,190 -> 1,903 -> 2,136 mW first 10 min (unattributed by design — no solo gate on power; canary runs no LLM workload; Studio precedent 105.5-unattributed vs 92.7-known-solo). RESTART SURVIVAL PASS: bar 2,136 held across unload — post-restart sample at 13:47:02, no sub-threshold re-stamp, no loader errors (closes cadence-commit NOTE). Liveness via flush-file straddle: last_ts +122s, save cycle measured at 120s — timestamps not length. Effective cadence ~30s vs ~17s design estimate (subprocess cost, M3 Pro, no action). Backup ~/mbp_monitor.py.bak-predeploy-4e602da. 24h graph: power trace starts at deploy, memory history spans window — correct, not a gap.

@@ -20,8 +20,11 @@ Two views from one process: a floating **desktop widget** (tkinter + PIL) and a
 | SWP | Swap used / total (GB) |
 | THM | Thermal pressure level |
 | EFF | GPU residency ÷ CPU watts (%/W) |
-| g4 t/s | Gemma 4 tokens/sec (mlx-serve on `127.0.0.1:11235`) |
-| fls t/s | Flash-Next tokens/sec (mlx-serve on `127.0.0.1:11234`) |
+| 💎 g4 t/s | Gemma 4 tokens/sec (mlx-serve on `127.0.0.1:11235`), classic stack mode |
+| 🌩 fls t/s | Flash-Next tokens/sec (mlx-serve on `127.0.0.1:11234`), classic stack mode |
+| 🌪 q4 t/s | Qwen4-35B-A3B tokens/sec (mlx-serve on `127.0.0.1:11234`), qwen4 stack mode: the only model row |
+
+The model rows follow MacLLM's stack mode (`~/.config/macllm-stack/mode`, set by `llm-stack.py qwen4|classic`). When the mode changes, the monitor saves history and peaks and restarts itself with the new rows; an open web page reloads on its next poll. Peaks are kept per row, so Qwen4 never overwrites Flash's. The Qwen4 icon is `MONITOR_Q4_ICON` (default 🌪).
 
 ### Graph (10-hour window, Y-axis auto-zoomed)
 
