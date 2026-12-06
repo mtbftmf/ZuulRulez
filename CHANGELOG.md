@@ -3,6 +3,13 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Second run of the live 8-bit MLX (ddalcu pack on mlx-serve 26.12.2 at :11234, graded in place, effort high): base
+  20/20; hard 32/36 (116K lookup 1/3: one "None, retired" and one 8192 cap hit with no loop; LRU 2/3 on a missing
+  `import time`; CSV 3/3; multiplication 2/3, a cap hit); vision 36/39 (serial only); 12-turn chat 32/36 (clock turn
+  failed in 2 of 3 runs: 4:37, and a cap hit with no loop); 110K long tier 9/9. All 140 graded items: 129, against 127
+  in run 1. Why: one run against UD-Q8_K_XL's two. Result: two-run means 128 (8-bit MLX, mlx-serve) vs 129.5
+  (UD-Q8_K_XL, Splash): a tie overall. The two places UD-Q8_K_XL led in both runs: the ~116K lookup (5/6 vs 3/6) and
+  the clock image deep in the chat (5/6 vs 2/6). Six samples each, so a lean, not a finding. Production unchanged.
 - UD-Q8_K_XL, second round. On mlx-serve 26.12.2 it does not load: the embedded llama.cpp picks the right engine
   (arch qwen4exp, 2 shards) but stops at `unknown pre-tokenizer type: 'qwen4'`, so its llama.cpp predates Qwen4 GGUFs.
   A repeat on Splash 1.7.7 + DFlash2 (run2): decode 118-126 tok/s, prefill 4,980 tok/s at 7.8K; base 19/20 (duration
