@@ -232,12 +232,18 @@ def cmd_report(a):
 
 # ---------------------------------------------------------------- grade: self-scoring tasks
 
+LAST_USAGE = {}
+
+
 def chat(url, body, timeout):
-    """POST one chat completion; return (message, finish_reason, completion_tokens, seconds) or raise."""
+    """POST one chat completion; return (message, finish_reason, completion_tokens, seconds) or raise.
+    The reply's usage (prompt_tokens included) is kept in LAST_USAGE for the run record."""
+    global LAST_USAGE
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     t0 = time.time()
     with urllib.request.urlopen(req, timeout=timeout) as r:
         m = json.load(r)
+    LAST_USAGE = m.get("usage") or {}
     ch = (m.get("choices") or [{}])[0]
     return ch.get("message") or {}, ch.get("finish_reason"), (m.get("usage") or {}).get("completion_tokens"), time.time() - t0
 
@@ -287,7 +293,8 @@ def run_record(msg, verdict, why, dt, tok, finish):
     r = reasoning(msg)
     return {"verdict": verdict, "why": why, "seconds": round(dt, 1), "tokens": tok, "finish": finish,
             "answer": visible(msg)[:4000], "tool_calls": [[nm, ag] for nm, ag in tool_calls(msg)],
-            "reasoning_chars": len(r), "reasoning_tail": r[-1500:], "loop": loop_check(r)}
+            "reasoning_chars": len(r), "reasoning_tail": r[-1500:], "loop": loop_check(r),
+            "prompt_tokens": LAST_USAGE.get("prompt_tokens")}
 
 
 def flag(run):
@@ -419,7 +426,7 @@ def grade_one(task, msg, no_code):
         code = max(blocks, key=len)
         if g.get("forbid_regex") and re.search(g["forbid_regex"], code):
             return "fail", "used a forbidden import or call"
-        ok, why = run_python(code, g["tests"])
+        ok, why = run_python((g["prelude"] + "\n\n# --- answer ---\n" if g.get("prelude") else "") + code, g["tests"])
         return ("pass" if ok else "fail"), why
     if t == "tool":
         calls = tool_calls(msg)
@@ -536,11 +543,208 @@ def gen_haystack(spec):
     return prompt, code, target_city
 
 
+# ---------------------------------------------------------------- long tier: a generated ~110K-token codebase
+
+VERBS = "collect filter merge rank group score index trim split tally batch sync audit export import normalize".split()
+NOUNS = ("ticket order invoice refund shipment customer account ledger payout voucher coupon carrier parcel "
+         "warehouse supplier quote credit statement").split()
+AREAS = "ops finance support logistics sales reporting compliance partner".split()
+FIELDS = "amount qty weight age priority attempts retries score".split()
+
+
+def _filler_module(rnd, i):
+    """One plausible, importable module: a constants table and two or three small functions."""
+    area, noun = rnd.choice(AREAS), rnd.choice(NOUNS)
+    path = f"{area}/{noun}_{rnd.choice(VERBS)}_{i}.py"
+    out = [f"# === file: {path} ===", f'"""{area.title()} helpers for {noun} records (module {i})."""', ""]
+    const = f"{area.upper()}_{noun.upper()}_LIMITS_{i}"
+    out.append(f"{const} = {{" + ", ".join(f'"{rnd.choice(FIELDS)}_{k}": {rnd.randint(1, 500)}' for k in range(4)) + "}")
+    out.append("")
+    for j in range(rnd.randint(2, 3)):
+        v, f, k = rnd.choice(VERBS), rnd.choice(FIELDS), rnd.randint(1, 90)
+        name = f"{v}_{noun}_{f}_{i}_{j}"
+        kind = rnd.random()
+        if kind < 0.4:
+            out += [f"def {name}(items, limit={rnd.randint(5, 200)}):",
+                    f'    """{v.title()} {noun} records whose {f} exceeds {k}, for the {area} report; at most limit."""',
+                    "    out = []", "    for it in items:", f'        if it.get("{f}", 0) > {k}:', "            out.append(it)",
+                    "        if len(out) >= limit:", "            break", "    return out", ""]
+        elif kind < 0.7:
+            out += [f"def {name}(rows):",
+                    f'    """Sum {f} per key for {noun} rows; rows are (key, {f}) pairs. Used by the nightly {area} job."""',
+                    "    totals = {}", "    for key, val in rows:", "        totals[key] = totals.get(key, 0) + val",
+                    f"    return {{k: v for k, v in totals.items() if v >= {const}.get('{f}_0', {k})}}", ""]
+        else:
+            out += [f"def {name}(record, default={k}):",
+                    f'    """Return the {f} of a {noun} record clamped to [0, {k * 10}], or default when missing."""',
+                    f'    val = record.get("{f}")', "    if val is None:", "        return default",
+                    f"    return max(0, min({k * 10}, val))", ""]
+    return "\n".join(out)
+
+
+BILLING = {
+    "legacy": '''# === file: billing/tax_legacy.py ===
+"""Tax rates used before 2026-03. RETIRED: kept only so old exports can be re-rendered.
+Do not use in new code; current rates live in billing/tax_rates.py (TAX_TABLE)."""
+
+LEGACY_TAX_TABLE = {"DE": 0.16, "FR": 0.196, "NL": 0.19, "SE": 0.25, "IT": 0.21, "ES": 0.18}
+
+
+def legacy_tax(amount, region):
+    """Tax at the retired rates (old export rendering only)."""
+    return amount * LEGACY_TAX_TABLE[region]
+''',
+    "rates": '''# === file: billing/tax_rates.py ===
+"""Current VAT rates by region, effective 2026-03-01."""
+
+TAX_TABLE = {"DE": 0.19, "FR": 0.20, "NL": 0.21, "SE": 0.25, "IT": 0.22, "ES": 0.21}
+
+
+def tax_rate(region):
+    """The current rate for a region; KeyError for an unknown region."""
+    return TAX_TABLE[region]
+''',
+    "loyalty": '''# === file: billing/loyalty.py ===
+"""Loyalty tiers. History: v3 applied the discount after tax; v4 (2026-01) applies it to the
+merchandise subtotal before tax, and billing/policy.py caps it."""
+
+LOYALTY_RATES = {"none": 0.0, "silver": 0.05, "gold": 0.10, "platinum": 0.15}
+
+
+def loyalty_discount(tier, subtotal):
+    """Uncapped loyalty discount on the merchandise subtotal."""
+    return subtotal * LOYALTY_RATES[tier]
+''',
+    "refund": '''# === file: billing/refunds.py ===
+"""Refunds for returned lines."""
+
+
+def refund_amount(line_total, region):
+    """Money returned for a returned line: its price plus the tax that was charged on it."""
+    return round_cents(line_total + legacy_tax(line_total, region))
+
+
+def restocking_fee(line_total):
+    """Flat 5% restocking fee, at least 2.00."""
+    return max(2.0, round_cents(line_total * 0.05))
+''',
+    "money": '''# === file: billing/money.py ===
+"""Money helpers. Every stored or invoiced amount goes through bank_round."""
+from decimal import Decimal, ROUND_HALF_EVEN
+
+
+def bank_round(x):
+    """Round to cents, half to even (0.125 -> 0.12, 0.135 -> 0.14). The only rounding for invoice amounts."""
+    return float(Decimal(str(x)).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN))
+
+
+def round_cents(x):
+    """Display rounding for dashboards (half up). Not for invoices."""
+    return float(Decimal(str(x)).quantize(Decimal("0.01"), rounding="ROUND_HALF_UP"))
+''',
+    "shipping": '''# === file: billing/shipping.py ===
+"""Shipping fees by region."""
+
+SHIPPING_BASE = {"DE": 4.90, "FR": 6.50, "NL": 5.25, "SE": 8.10, "IT": 7.00, "ES": 6.95}
+PER_KG = 1.20
+
+
+def shipping_fee(weight_kg, region):
+    """Base fee for the region plus PER_KG per kilogram. Free shipping is decided in billing/policy.py."""
+    return SHIPPING_BASE[region] + PER_KG * weight_kg
+''',
+    "policy": '''# === file: billing/policy.py ===
+"""Invoice policy, v4.2 (2026-11). Where this file and an older docstring disagree, this file wins.
+
+1. The loyalty discount is taken off the merchandise subtotal before tax and never exceeds DISCOUNT_CAP.
+2. Shipping is free when the subtotal after the discount is at least FREE_SHIPPING_OVER.
+3. Tax (current TAX_TABLE) is charged on the subtotal after the discount plus shipping.
+4. Round each amount with bank_round as soon as it is computed, and compute later amounts from the rounded ones.
+"""
+
+DISCOUNT_CAP = 50.00
+FREE_SHIPPING_OVER = 150.00
+''',
+    "settle": '''# === file: billing/settle.py ===
+"""Invoice settlement."""
+
+
+def settle_invoice(order):
+    """Settle one order.
+
+    order = {"region": "DE", "tier": "gold", "weight_kg": 2.5,
+             "lines": [{"sku": "A-1", "qty": 2, "unit_price": 19.99}, ...]}
+    Returns {"subtotal": ..., "discount": ..., "shipping": ..., "tax": ..., "total": ...}, following the
+    repository's current billing rules.
+    """
+    raise NotImplementedError  # TODO
+''',
+}
+
+
+def _settle_reference(order):
+    from decimal import Decimal, ROUND_HALF_EVEN
+    br = lambda x: float(Decimal(str(x)).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN))
+    tax = {"DE": 0.19, "FR": 0.20, "NL": 0.21, "SE": 0.25, "IT": 0.22, "ES": 0.21}
+    base = {"DE": 4.90, "FR": 6.50, "NL": 5.25, "SE": 8.10, "IT": 7.00, "ES": 6.95}
+    rate = {"none": 0.0, "silver": 0.05, "gold": 0.10, "platinum": 0.15}
+    sub = br(sum(l["qty"] * l["unit_price"] for l in order["lines"]))
+    disc = br(min(sub * rate[order["tier"]], 50.0))
+    ship = 0.0 if br(sub - disc) >= 150.0 else br(base[order["region"]] + 1.20 * order["weight_kg"])
+    t = br((sub - disc + ship) * tax[order["region"]])
+    return {"subtotal": sub, "discount": disc, "shipping": ship, "tax": t, "total": br(sub - disc + ship + t)}
+
+
+SETTLE_CASES = [
+    {"region": "DE", "tier": "gold", "weight_kg": 2.5, "lines": [{"sku": "A-1", "qty": 2, "unit_price": 19.99}, {"sku": "B-7", "qty": 1, "unit_price": 45.00}]},
+    {"region": "FR", "tier": "platinum", "weight_kg": 9.0, "lines": [{"sku": "C-3", "qty": 4, "unit_price": 120.00}]},      # cap and free shipping
+    {"region": "NL", "tier": "silver", "weight_kg": 1.0, "lines": [{"sku": "D-2", "qty": 3, "unit_price": 52.63}]},        # 157.89 - 7.89 = 150.00: free
+    {"region": "SE", "tier": "none", "weight_kg": 0.5, "lines": [{"sku": "E-9", "qty": 1, "unit_price": 10.00}]},
+    {"region": "IT", "tier": "gold", "weight_kg": 3.0, "lines": [{"sku": "F-4", "qty": 5, "unit_price": 12.25}]},
+    {"region": "ES", "tier": "silver", "weight_kg": 4.2, "lines": [{"sku": "G-1", "qty": 2, "unit_price": 74.99}, {"sku": "H-8", "qty": 3, "unit_price": 0.35}]},
+]
+
+
+def gen_codebase(spec):
+    """Deterministic billing-service source of about approx_tokens tokens (all files in one namespace), with
+    the billing modules planted at fixed depths. Returns (source, settle_tests)."""
+    rnd = random.Random(spec["seed"])
+    want = spec["approx_tokens"] * 3.3                    # code tokenizes denser than prose
+    mods, size, i = [], 0, 0
+    while size < want:
+        m = _filler_module(rnd, i)
+        mods.append(m)
+        size += len(m) + 1
+        i += 1
+    plants = [(0.10, "legacy"), (0.31, "rates"), (0.47, "refund"), (0.52, "loyalty"), (0.66, "money"),
+              (0.79, "shipping"), (0.91, "policy")]
+    for frac, key in sorted(plants, reverse=True):
+        mods.insert(int(len(mods) * frac), BILLING[key])
+    mods.append(BILLING["settle"])
+    header = ("# ledgerline billing service, single-file build: every module below is loaded into one namespace,\n"
+              "# so helpers are called by name without imports. Files are separated by '# === file: <path> ===' lines.\n")
+    src = header + "\n\n".join(mods) + "\n"
+    cases = [(o, _settle_reference(o)) for o in SETTLE_CASES]
+    tests = ("CASES = " + json.dumps(cases) + "\n"
+             "for order, want in CASES:\n"
+             "    got = settle_invoice(order)\n"
+             "    assert isinstance(got, dict) and set(got) == set(want), ('keys', sorted(got))\n"
+             "    bad = {k: (got[k], want[k]) for k in want if abs(float(got[k]) - want[k]) > 0.0005}\n"
+             "    assert not bad, (order['region'], order['tier'], bad)\n")
+    return src, tests
+
+
 def prepare(task):
     """Fill in generated prompts; returns a task dict ready to send."""
     if "generate" not in task:
         return task
     t = dict(task)
+    if task["generate"].get("kind") == "codebase":
+        src, tests = gen_codebase(task["generate"])
+        t["prompt"] = (task["intro"] + "\n\n```python\n" + src + "```\n\n" + task["prompt"])
+        if task["grade"]["type"] == "python":
+            t["grade"] = dict(task["grade"], tests=tests, prelude=src)
+        return t
     prompt, answer, _ = gen_haystack(task["generate"])
     t["prompt"] = prompt
     t["grade"] = dict(task["grade"], expect=answer)
@@ -716,7 +920,9 @@ def cmd_grade(a):
                 run["loop"] = next((u["loop"] for u in turns if u["loop"]), None)
             rec["runs"].append(run)
             mark = {"pass": "PASS", "fail": "FAIL", "skip": "skip"}[verdict]
-            print(f"  {t['id']:13} {t['title'][:26]:26} {mark}  {dt:6.1f} s  {tok or 0:6} tok  {why}{flag(run) if turns is None else ''}")
+            pt = run.get("prompt_tokens") or 0
+            size = f"  [{pt / 1000:.0f}K in]" if pt >= 20000 else ""
+            print(f"  {t['id']:13} {t['title'][:26]:26} {mark}  {dt:6.1f} s  {tok or 0:6} tok  {why}{flag(run) if turns is None else ''}{size}")
         results.append(rec)
         with open(out_path, "w") as f:
             json.dump({"label": a.label, "url": a.url, "model": a.model, "effort": a.effort, "runs": a.runs,
@@ -820,10 +1026,12 @@ def main():
     g.add_argument("--max-tokens", type=int, default=8192)
     g.add_argument("--timeout", type=int, default=900, help="seconds per request")
     g.add_argument("--runs", type=int, default=1, help="repeat each task N times (temperature 1.0 is noisy)")
-    g.add_argument("--tier", default="base", choices=["base", "hard", "vision", "chat", "all"],
+    g.add_argument("--tier", default="base", choices=["base", "hard", "vision", "chat", "long", "all"],
                    help="base: 20 quick tasks (default); hard: 12 tasks meant to fail sometimes, incl. ~28K and ~100K-token "
                         "prompts; vision: 13 image tasks (charts, documents, screenshots, counting), needs a vision model; "
-                        "chat: one 12-turn conversation (~19K-token log, three images), each turn graded")
+                        "chat: one 12-turn conversation (~19K-token log, three images), each turn graded; "
+                        "long: two tasks on one generated ~100K-token codebase (implement a function from rules spread "
+                        "through it, find a function still using a retired table)")
     g.add_argument("--only", default="", help="task ids, categories or a tier, e.g. code or tools-2,json (any tier)")
     g.add_argument("--no-code", action="store_true", help="skip the code tasks (no model code is run)")
     g.add_argument("--extra", default="", help="JSON merged into each request")

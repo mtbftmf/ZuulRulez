@@ -1,5 +1,5 @@
 {
- "about": "Self-grading tasks for llm-compare.py grade. Every task has a mechanical pass/fail check, so two setups can be scored without reading the answers. Categories: code (the answer's Python runs against hidden tests in a sandbox), tools (the right tool call with the right arguments, or no call), json (JSON only, compared to the expected value), answer (a final 'ANSWER:' line), format (instruction following). Synthetic data only; nothing personal. Tasks with \"tier\": \"hard\" run only with --tier hard or all; they are meant to fail some of the time, so two setups can be ranked. Long-context prompts are generated from a seed (same text every run). Tasks with \"tier\": \"vision\" (--tier vision or all) send one PNG from m5/tests/vision/ with the prompt; the images are drawn by make-vision-images.py from fixed values (charts, an invoice, a receipt, screenshots, a serial label, counting, a grid, a clock, a flowchart) and need a vision model. The task with \"tier\": \"chat\" (--tier chat or all) is one 12-turn conversation: a ~19K-token log, three of the vision images and follow-ups that need earlier turns; every turn is sent with the whole history (answers only) and graded on its own, and {code} / {city} in a grade are filled from the generated log.",
+ "about": "Self-grading tasks for llm-compare.py grade. Every task has a mechanical pass/fail check, so two setups can be scored without reading the answers. Categories: code (the answer's Python runs against hidden tests in a sandbox), tools (the right tool call with the right arguments, or no call), json (JSON only, compared to the expected value), answer (a final 'ANSWER:' line), format (instruction following). Synthetic data only; nothing personal. Tasks with \"tier\": \"hard\" run only with --tier hard or all; they are meant to fail some of the time, so two setups can be ranked. Long-context prompts are generated from a seed (same text every run). Tasks with \"tier\": \"vision\" (--tier vision or all) send one PNG from m5/tests/vision/ with the prompt; the images are drawn by make-vision-images.py from fixed values (charts, an invoice, a receipt, screenshots, a serial label, counting, a grid, a clock, a flowchart) and need a vision model. The task with \"tier\": \"chat\" (--tier chat or all) is one 12-turn conversation: a ~19K-token log, three of the vision images and follow-ups that need earlier turns; every turn is sent with the whole history (answers only) and graded on its own, and {code} / {city} in a grade are filled from the generated log. Tasks with \"tier\": \"long\" (--tier long or all) share one generated ~100K-token Python codebase (a billing service, seed-fixed, so both tasks send the same prefix); the code task runs the answer in the codebase's namespace against cases computed from the planted rules.",
  "tools": [
   {
    "type": "function",
@@ -945,6 +945,42 @@
      }
     }
    ]
+  },
+  {
+   "id": "long-settle",
+   "tier": "long",
+   "cat": "long-code",
+   "title": "implement from rules, ~100K",
+   "generate": {
+    "kind": "codebase",
+    "approx_tokens": 100000,
+    "seed": 7
+   },
+   "intro": "Below is the full source of a billing service (single-file build).",
+   "prompt": "Task: implement settle_invoice in billing/settle.py so that it follows this repository's current billing rules. Reply with one ```python code block containing only the settle_invoice function. It runs in the same namespace as the code above, so call the helpers and constants by name.",
+   "grade": {
+    "type": "python",
+    "tests": "from_generator"
+   }
+  },
+  {
+   "id": "long-bug",
+   "tier": "long",
+   "cat": "long-code",
+   "title": "find the stale tax call, ~100K",
+   "generate": {
+    "kind": "codebase",
+    "approx_tokens": 100000,
+    "seed": 7
+   },
+   "intro": "Below is the full source of a billing service (single-file build).",
+   "prompt": "Question: which function outside billing/tax_legacy.py still charges tax at the retired rates? End with a final line 'ANSWER: <function name>'.",
+   "grade": {
+    "type": "answer",
+    "expect": {
+     "ci": "refund_amount"
+    }
+   }
   }
  ]
 }

@@ -34,9 +34,11 @@
 #   TRIAL_TESTS=bench runs llm-bench only (no grading); TRIAL_TESTS=vision runs only the vision tier (13 image
 #   tasks, VISION_RUNS=3 runs, no bench) and compares with VISION_BASELINE=gemma-vision; TRIAL_TESTS=chat runs only
 #   the 12-turn chat (CHAT_RUNS=3) against CHAT_BASELINE=mlx-26.12-chat; TRIAL_TESTS=full runs everything (bench,
-#   base, hard, vision, chat). Grade the baselines first, with both models up:
+#   base, hard, vision, chat, long). TRIAL_TESTS=long runs the two ~100K-token codebase tasks (LONG_RUNS=3)
+#   against LONG_BASELINE=mlx-26.12-long. Grade the baselines first, with both models up:
 #   llm-compare.py grade --label gemma-vision --url http://127.0.0.1:11235/v1 --model gemma-4-26b-a4b-it-qat --tier vision --runs 3
 #   llm-compare.py grade --label mlx-26.12-chat --url http://127.0.0.1:11234/v1 --tier chat --runs 3
+#   llm-compare.py grade --label mlx-26.12-long --url http://127.0.0.1:11234/v1 --tier long --runs 3
 #   Every graded run flags thinking loops ([LOOP xN]) and saves each reply's reasoning tail.
 #   TRIAL_SWEEP=32768 adds a long-prompt prefill sweep
 #   TRIAL_TAG=metal3 is appended to the result labels, for A/B runs of the same model and engine
@@ -59,7 +61,8 @@ DANKATTN_GIT="${DANKATTN_GIT:-https://github.com/Dankpaws/DankAttn}"; DANKATTN_R
 TRIAL_EFFORT="${TRIAL_EFFORT:-}"
 TRIAL_PIP_PINS="${TRIAL_PIP_PINS-opentelemetry-api<1.46}"; TRIAL_LOAD_TIMEOUT="${TRIAL_LOAD_TIMEOUT:-600}"
 TRIAL_TESTS="${TRIAL_TESTS:-all}"; VISION_RUNS="${VISION_RUNS:-3}"; VISION_BASELINE="${VISION_BASELINE:-gemma-vision}";
-CHAT_RUNS="${CHAT_RUNS:-3}"; CHAT_BASELINE="${CHAT_BASELINE:-mlx-26.12-chat}"; TRIAL_SWEEP="${TRIAL_SWEEP:-}"; TRIAL_TAG="${TRIAL_TAG:-}"
+CHAT_RUNS="${CHAT_RUNS:-3}"; CHAT_BASELINE="${CHAT_BASELINE:-mlx-26.12-chat}";
+LONG_RUNS="${LONG_RUNS:-3}"; LONG_BASELINE="${LONG_BASELINE:-mlx-26.12-long}"; TRIAL_SWEEP="${TRIAL_SWEEP:-}"; TRIAL_TAG="${TRIAL_TAG:-}"
 
 die() { echo "error: $*" >&2; exit 1; }
 tilde() { local s="$1" t='~'; echo "${s//"$HOME"/$t}"; }
@@ -74,7 +77,7 @@ REPO="${1:-}"
 case "$ENGINE" in mlx-serve|mometal|dankattn|splash) ;; *) die "ENGINE must be mlx-serve, mometal, dankattn or splash";; esac
 [[ "$ENGINE" != splash || -n "$DRAFT_REPO" ]] || die "ENGINE=splash needs DRAFT_REPO (e.g. RadixArk/Qwen4-35B-A3B-Dflash2)"
 [[ -n "$TRIAL_EFFORT" ]] || { [[ "$ENGINE" == dankattn ]] && TRIAL_EFFORT=high || TRIAL_EFFORT=medium; }
-case "$TRIAL_TESTS" in all|bench|vision|chat|full) ;; *) die "TRIAL_TESTS must be all, bench, vision, chat or full";; esac
+case "$TRIAL_TESTS" in all|bench|vision|chat|long|full) ;; *) die "TRIAL_TESTS must be all, bench, vision, chat, long or full";; esac
 [[ -z "$TRIAL_SWEEP" || "$TRIAL_SWEEP" =~ ^[0-9,]+$ ]] || die "TRIAL_SWEEP must be token counts, e.g. 32768"
 [[ -z "$TRIAL_TAG" || "$TRIAL_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "TRIAL_TAG: letters, digits, . _ - only"
 [[ -z "$DRAFT_REPO" || ( "$DRAFT_REPO" == */* && "$DRAFT_REPO" != *" "* ) ]] || die "DRAFT_REPO must be owner/repo"
@@ -279,6 +282,7 @@ extra_tier() {   # tier runs baseline
 }
 if [[ "$TRIAL_TESTS" == vision ]]; then extra_tier vision "$VISION_RUNS" "$VISION_BASELINE"; echo "✓ vision trial of $REPO on $ENGINE done"; exit 0; fi
 if [[ "$TRIAL_TESTS" == chat ]]; then extra_tier chat "$CHAT_RUNS" "$CHAT_BASELINE"; echo "✓ chat trial of $REPO on $ENGINE done"; exit 0; fi
+if [[ "$TRIAL_TESTS" == long ]]; then extra_tier long "$LONG_RUNS" "$LONG_BASELINE"; echo "✓ long-context trial of $REPO on $ENGINE done"; exit 0; fi
 echo "→ llm-bench"
 BENCH=(--model "$ID" --url "$URL/v1" --label "$LABEL")
 [[ -n "$TRIAL_SWEEP" ]] && BENCH+=(--sweep "$TRIAL_SWEEP")
@@ -294,5 +298,6 @@ python3 "$BIN/llm-compare.py" grade-diff "$BASELINE-hard" "$LABEL-hard"
 if [[ "$TRIAL_TESTS" == full ]]; then
   extra_tier vision "$VISION_RUNS" "$VISION_BASELINE"
   extra_tier chat "$CHAT_RUNS" "$CHAT_BASELINE"
+  extra_tier long "$LONG_RUNS" "$LONG_BASELINE"
 fi
 echo "✓ trial of $REPO on $ENGINE done"

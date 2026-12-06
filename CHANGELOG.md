@@ -3,6 +3,23 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- llm-compare.py grade `--tier long`: two tasks on one generated Python codebase of ~100K tokens (a billing service,
+  390 small modules, seed 7; 367K characters, about 101K tokens at 3.3 characters per token, to be confirmed by the
+  new `[NK in]` size shown for prompts over 20K tokens). Billing rules are planted at depths 0.10-0.91: a retired
+  tax table, current rates, loyalty rates whose old docstring says "after tax", half-even and half-up rounding
+  helpers, shipping fees and a policy file (discount cap, free shipping after the discount, tax on discounted
+  subtotal plus shipping, round as you go). `long-settle` asks for `settle_invoice`; the answer runs in the
+  codebase's namespace against six orders computed from the planted rules. `long-bug` asks which function outside
+  the legacy module still charges the retired rates (`refund_amount`, via `legacy_tax`). Both tasks send the same
+  prefix. model-trial.sh `TRIAL_TESTS=long` (`LONG_RUNS=3`, against `LONG_BASELINE=mlx-26.12-long`), also in
+  `full`. Why: on the ~116K lookup the Qwen4 MLX 4-bit pack reasoned to the 8192 cap in 3 of 6 runs on mlx-serve
+  26.12.2 but answered 3/3 in ~300 tokens on Splash 1.7.7 with the same pack, and DankAttn W4 and W8 went 9/9;
+  the pack keeps attention, the sparse-attention indexer, linear attention, the shared expert and embeddings at
+  8-bit (routed experts 4/5-bit), so the engine, not the weights, is the suspect. A Reddit user saw Qwen4 loop at
+  ~120K in a coding agent on Splash with the MLX pack and not with Unsloth's 4-bit GGUF. Result: a reference
+  solution passes; seven misreadings (retired table, no cap, half-up rounding, free shipping before the discount,
+  tax without shipping, discount after tax, rounding only at the end) each fail; tested against a stand-in
+  server; not yet run on the M5.
 - Loop check and 12-turn chat, first runs (effort high for Qwen4, medium for Flash, thinking on for all; chat
   counted per turn, 3 runs x 12): Flash 33/36, no cap hits; Qwen4-35B-A3B MLX 4-bit on mlx-serve 26.12.2 27/36, 2
   cap hits, no loops; Gemma 16/36, 6 cap hits, 10 loops (it re-quoted log lines 6-32 times in turns 1, 2, 8 and 12:
