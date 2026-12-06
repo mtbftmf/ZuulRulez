@@ -219,7 +219,8 @@ if [[ "$ENGINE" == mlx-serve ]]; then
   ARGS=(--model "$DIR" --host 127.0.0.1 --port "$PORT" --ctx-size "$CTX" --max-concurrent 1 --metrics)
   if [[ -n "$DRAFT_DIR" ]]; then ARGS+=(--drafter "$DRAFT_DIR"); elif [[ "$MTP" == 1 ]]; then ARGS+=(--mtp); fi
 elif [[ "$ENGINE" == splash ]]; then
-  ARGS=(serve --model "$NAME" --model-dir "$DIR" --draft-model "$DRAFT_DIR" --host 127.0.0.1 --port "$PORT"
+  # --model must look like a Hub ID (owner/repo) even with --model-dir; it is only the name the API reports
+  ARGS=(serve --model "local/$NAME" --model-dir "$DIR" --draft-model "$DRAFT_DIR" --host 127.0.0.1 --port "$PORT"
         --max-context "$((CTX / 1024))K" --idle-release off)
 elif [[ "$ENGINE" == dankattn ]]; then
   ARGS=("$SRC_DIR/server/dankattn_server.py" --pack "$DIR" --engine "$SRC_DIR/build/dankattn" --port "$PORT" \

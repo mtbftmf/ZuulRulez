@@ -3,6 +3,17 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- mlx-serve 26.11.3 -> 26.12.2 with mlx-upgrade.sh (new PIDs, re-pinned, wired limit still 114688). Flash on 26.12.2:
+  decode 92.7 tok/s, prefill 2,675 tok/s at 7.8K (2,590 before), base 60/60, hard 30/36 in 10.3 min (multiplication
+  0/3 at the 8192 cap, DST 0/3); labels mlx-26.12 and mlx-26.12-hard are the new baselines.
+- Qwen4-35B-A3B on mlx-serve 26.12.2 (unsloth/Qwen4-35B-A3B-MLX-4bit, 33 GB, native MTP head, effort high, Flash
+  loaded, Gemma stopped): decode 112-115 tok/s on 512 tokens and 108 in long-prompt runs, prefill 5,264 tok/s at
+  7.8K and 5,086 at 33K, TTFT 124 ms, first ~116K pass 27.5 s; wired 97.8 GB. Base 20/20, hard 28/36 in 12.3 min:
+  four of eight misses hit the 8192 cap (one 116K lookup, one DST attempt, two multiplications); CSV parser 1/3.
+  Same speed class as DankAttn's W4 on the same chip, on the production engine, with vision available.
+- Splash stage failed at start: `splash serve` requires `--model` in owner/repo form even with `--model-dir`;
+  the trial now passes `local/<name>` (Splash's own README example uses `local/qwen`). Cleanup worked (Splash
+  uninstalled, tap removed, pack, draft and data deleted, Gemma restarted).
 - model-trial.sh `ENGINE=splash`: serves an MLX or GGUF folder with Splash (incoai/splash, `splash serve --model-dir
   --draft-model`), with `SPLASH_DATA_DIR` in `~/llm-trial/splash-data`. It requires `DRAFT_REPO` (Splash pairs every
   model with a DFlash2 draft; RadixArk/Qwen4-35B-A3B-Dflash2 for Qwen4) so nothing lands in the shared Hugging Face
