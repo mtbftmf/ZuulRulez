@@ -6,7 +6,8 @@ the numbered memory texts in a repo doc. Python 3 stdlib only.
 Each numbered item in the doc's "## Open WebUI memory text" section is one memory. Its key is the
 text before the first colon, ignoring parts in parentheses ("M5 Max measured performance (Oct 24)"
 -> "m5 max measured performance"); an existing memory with the same key is replaced, otherwise the
-text is added. Memories without a matching key are never touched.
+text is added. Memories without a matching key are never touched, except: a line "Retired keys: a; b" in the
+section names keys whose memories are deleted (shown in the report, deleted with --apply).
 Backticks are dropped, and an item's wrapped lines are joined into one line.
 
   export OWUI_TOKEN=...                  # session token (sign in, see README) or API key
@@ -57,12 +58,18 @@ def doc_items(path):
         elif not line.strip():
             cur = None
     out = [" ".join(parts).replace("`", "") for parts in items]
+    retired = []
+    for line in lines[start:]:
+        if line.startswith("## "):
+            break
+        if line.lower().startswith("retired keys:"):
+            retired += [key(k + ":") for k in line.split(":", 1)[1].split(";") if k.strip()]
     if not out:
         sys.exit(f"no numbered items under '{SECTION}' in {path}")
     for t in out:
         if ":" not in t[:80]:
             sys.exit(f"item has no 'key:' lead in its first 80 characters: {t[:80]}")
-    return out
+    return out, retired
 
 
 def key(text):
@@ -120,7 +127,7 @@ def main():
         print(f"deleted: {short(m.get('content', ''))}")
         return
 
-    items = doc_items(a.doc)
+    items, retired = doc_items(a.doc)
     by_key = {}
     for m in mems:
         by_key.setdefault(key(m.get("content", "")), []).append(m)
@@ -137,6 +144,13 @@ def main():
         for extra in found[1:]:
             print(f"note: another memory has the same key ({extra['id']}): {short(extra.get('content', ''))}"
                   f"\n      remove it with --delete {extra['id']} if it is a stale copy")
+
+    live = {key(t) for t in items}
+    for k in retired:
+        if k in live:
+            sys.exit(f"retired key is also a current item: {k}")
+        for m in by_key.get(k, []):
+            plan.append(("delete", m, m.get("content", "")))
 
     for action, m, text in plan:
         print(f"\n{action.upper():7} {short(text, 90)}")
@@ -155,6 +169,8 @@ def main():
         try:
             if action == "add":
                 api("POST", "/add", token, {"content": text})
+            elif action == "delete":
+                api("DELETE", f"/{m['id']}", token)
             else:
                 api("POST", f"/{m['id']}/update", token, {"content": text})
             print(f"done  {action} {short(text, 60)}")

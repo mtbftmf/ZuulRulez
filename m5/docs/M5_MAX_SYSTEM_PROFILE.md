@@ -1,22 +1,44 @@
-# M5 Max System Profile (Flash-Next workhorse)
+# M5 Max System Profile (Qwen4-35B-A3B alone since Dec 6; Flash-Next + Gemma classic mode)
 
 Applies ONLY to the M5 Max Studio 128 GB host. Generic M-series Studios running the
 Gemma 4 build for friends-and-family hosting (houdini account, `gemma/` folder) do not
 use any of this: no Flash-Next, no mlx-serve, no 128 GB memory budget.
 
-Current as of 2026-11-03. Dated history is in `CHANGELOG.md`; the switch from the
+Current as of 2026-12-06 (qwen4 mode; classic-mode sections last revised 2026-11-03). Dated history is in `CHANGELOG.md`; the switch from the
 LM Studio GGUF to mlx-serve is planned and tracked in `M5_MAX_MLX_SWITCH_PLAN.md`.
 Gemma moved from LM Studio to a second mlx-serve on Nov 3 (see Gemma below); the GGUF and
 LM Studio were removed the same day after the blind quality check.
 
-## Model and engine
+## Current mode: Qwen4-35B-A3B alone (since 2026-12-06 12:21)
+
+`~/bin/llm-stack.py status` shows the mode (`~/.config/macllm-stack/mode`); `llm-stack.py classic`
+brings back Flash-Next + Gemma (the sections below Current mode) in about a minute.
+
+| Item | Setting |
+| --- | --- |
+| Model | Qwen4-35B-A3B, MLX pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit` (57 GB, 8-bit throughout, 8-bit MTP head, vision included), identifier `qwen4-35b-a3b` |
+| Files | `~/.mlx-serve/packs/Qwen4-35B-A3B-MLX-Serve-8bit`, linked as `~/.mlx-serve/models/qwen4-35b-a3b`. Fallback `pack 4bit` (`unsloth/Qwen4-35B-A3B-MLX-4bit`, 33 GB) kept beside it until the 8-bit has run 1-2 weeks |
+| Engine | mlx-serve 26.12.2, Homebrew tap `ddalcu/mlx-serve`, `brew pin`ned |
+| Server | `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve-qwen4` (template `m5/launchd/qwen4/`): `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. Flash and Gemma agents `launchctl disable`d |
+| Logs | `~/.mlx-serve/logs/mlx-serve-11234.log`, `~/Library/Logs/mlx-serve-qwen4.log` |
+| Auto Router | v1.6.0: quick route thinking off (`FAST_KWARGS {"enable_thinking": false}`), strong `high` cap 16384, deep `xhigh` cap 32768; task model `qwen4-35b-a3b` (thinking off) |
+| Personas | Qwen4-* (8, cloned from Flash-*, effort medium -> high, IT-Deep xhigh); Flash-* and Gemma-* hidden |
+| Measured (Dec 6, effort high) | decode 135 tok/s on 512 tokens, TTFT 134 ms, prefill 5,910 tok/s @ 7.8K; wired ~40 GB idle |
+| Graded (140 items: base 20, hard 36, vision 39, 12-turn chat 36, ~110K code 9) | 127 and 129 in two runs. Same set: unsloth MLX 4-bit 120; unsloth UD-Q8_K_XL GGUF on Splash 132 / 127. Misses: the ~116K lookup among near-identical lines 3 of 6, the clock image deep in the chat |
+| Backups | classic router valves, task model and replaced router code in `~/.config/macllm-stack/`; Open WebUI DB before the switch: `~/open-webui-data/webui-pre-qwen4-20261206-1220.db` |
+
+Not used: mlx-serve 26.12.2 serves GGUF through an embedded llama.cpp, but that build cannot load Qwen4
+GGUFs (`unknown pre-tokenizer type: 'qwen4'`). Splash's loop adapter cost 27-42% decode for small
+gains on hard reasoning (Dec 6).
+
+## Model and engine (classic mode)
 
 | Item | Setting |
 | --- | --- |
 | Model | Qwen3.8-Flash-Next, MLX pack `ddalcu/Qwen3.8-Flash-Next-MLX-Serve-mixed-4-8bit`, identifier `flash-next` |
 | Files | Hugging Face cache snapshot, linked as `~/.mlx-serve/models/flash-next` (the link name is the model id). 94.7 GB: ~100 weight shards (~65 GB), `ngram_table.bin` (30 GB), `model-vision.safetensors` (856 MB); MTP head inside the shards |
 | Quant | 4-bit affine (mixed 4/8-bit); arch `qwen4_exp` (48 layers: Gated DeltaNet 3:1 with Qwen Sparse Attention, 512-expert MoE, 10 routed + 1 shared) |
-| Engine | mlx-serve 26.11.2 (MLX 0.32.5; upgraded Nov 17 with `mlx-upgrade.sh`), Homebrew tap `ddalcu/mlx-serve`, `brew pin`ned |
+| Engine | mlx-serve 26.12.2 (shared with qwen4 mode; 26.11.2 with MLX 0.32.5 from Nov 17), Homebrew tap `ddalcu/mlx-serve`, `brew pin`ned |
 | Server | `127.0.0.1:11234` only (the mlx-serve default is `0.0.0.0`), OpenAI-compatible `/v1`, `/health`, `/metrics.json` |
 | Process | LaunchAgent `com.$USER.mlx-serve` (KeepAlive, ThrottleInterval 30), template `m5/launchd/mlx-serve.plist.template` |
 | Logs | `~/.mlx-serve/logs/mlx-serve-11234.log` (rotates at 32 MB), `~/Library/Logs/mlx-serve.log` |
@@ -39,7 +61,7 @@ LM Studio were removed the same day after the blind quality check.
 mlx-serve picks its own prefill chunk from free memory (2048 tokens at load on Oct 24) and
 plans against a 110 GB wired budget internally; `iogpu.wired_limit_mb` is 114688 (112 GiB), set at boot by the LaunchDaemon `com.user.m5-wired-limit` because it resets to 0 on reboot (see `docs/m5-max-post-os-update-verification.md`); read 114688 on Nov 11 after the 192K benchmark.
 
-## Gemma (router, vision, task model)
+## Gemma (classic mode: router, vision, task model)
 
 | Item | Setting |
 | --- | --- |
@@ -147,32 +169,34 @@ Source text for the Open WebUI memories about this host (Settings → Personaliz
 `owui-memories.py` reads this section: each numbered item is one memory, keyed by the text before
 its first colon (parts in parentheses ignored); `--apply` replaces the memory with the same key or adds it. Keep the keys stable.
 
-1. M5 Max Flash-Next engine: Flash-Next (`flash-next`) runs on mlx-serve 26.11.2 (MLX pack
-   ddalcu/Qwen3.8-Flash-Next-MLX-Serve-mixed-4-8bit) at 127.0.0.1:11234, LaunchAgent
-   com.$USER.mlx-serve, 192K context, MTP on, 2 concurrent requests, metrics at /metrics.json.
-   Gemma 4 26B-A4B QAT (gemma-4-26b-a4b-it-qat) runs in a second mlx-serve at 127.0.0.1:11235
-   (LaunchAgent com.$USER.mlx-serve-gemma, 32K, thinking off unless a request turns it on) since
-   Nov 3. Open WebUI has both connections. flash-up.sh starts both, warms them and checks them.
-   LM Studio and the Flash GGUF were removed Nov 3; there is no other engine on this Mac.
-2. M5 Max Flash-Next effort: mlx-serve turns thinking off unless a request sends
-   chat_template_kwargs {"enable_thinking": true, "reasoning_effort": "medium"} (low, medium or
-   xhigh); thinking-off answers are worse. Auto Router v1.5.0 and every Flash persona send it
-   (Flash-IT-Deep xhigh). Gemma-* personas send enable_thinking true too; Auto's Gemma route,
-   titles and tags don't, so they stay fast. Effort barely
-   changes reasoning length; max_tokens is the real limit (Auto: Flash 8192, deep 24576, Gemma none).
-3. M5 Max measured performance (Oct 24-25, Gemma Nov 3): Flash on mlx-serve 93 tok/s decode, 88 tok/s at 28K,
-   2,500 tok/s prefill, 11 s TTFT at 28K, prefix cache 5.75 s → 0.11 s at 12K; with Gemma busy
-   Flash 63 tok/s and Gemma 79 tok/s. Gemma alone (mlx-serve, Nov 3) 142 tok/s, 4,600 tok/s prefill,
-   60 ms TTFT. Wired ~18 GB idle, ~88-98 GB while Flash works, no swap. The old GGUF did 48 tok/s
-   and 934 tok/s prefill.
+1. M5 Max LLM engine (Dec 6): one model, Qwen4-35B-A3B (qwen4-35b-a3b, MLX 8-bit pack
+   ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit, vision included), runs on mlx-serve 26.12.2 at
+   127.0.0.1:11234, LaunchAgent com.$USER.mlx-serve-qwen4, 192K context, MTP on, 2 concurrent
+   requests, metrics at /metrics.json. Flash-Next and Gemma 4 are stopped and hidden;
+   llm-stack.py status shows the mode, llm-stack.py classic brings them back (Flash :11234,
+   Gemma :11235), llm-stack.py qwen4 returns. flash-up.sh starts whatever the mode says.
+   There is no other engine on this Mac.
+2. M5 Max LLM effort (Dec 6): mlx-serve turns thinking off unless a request sends
+   chat_template_kwargs {"enable_thinking": true, "reasoning_effort": "high"} (low, medium,
+   high or xhigh). Auto Router v1.6.0 sends quick replies with thinking off, strong ones at
+   high (cap 16384 tokens) and deep ones at xhigh (cap 32768). Qwen4-* personas send high
+   (Qwen4-IT-Deep xhigh); titles and tags run thinking off. max_tokens is the real time limit.
+3. M5 Max measured performance (Dec 6): Qwen4-35B-A3B 8-bit on mlx-serve decodes 135 tok/s,
+   5,900 tok/s prefill at 7.8K, 134 ms TTFT; wired ~40 GB idle, no swap. Graded 127 and 129 of
+   140 items in two runs (4-bit pack 120). Weak spots: an exact lookup among near-identical lines
+   at ~116K tokens, and fiddly images late in a long chat, where it can spend its whole token cap
+   thinking.
+
+Retired keys: M5 Max Flash-Next engine; M5 Max Flash-Next effort
 
 The repo-workflow and M5-scope memories from Oct 23 are unchanged.
 
 ## Still open
 
-- Swap watch through Oct 27 (`sysctl vm.swapusage`).
-- Gemma drafter (`--drafter`) not tried yet.
-- `max_tokens` on Flash personas used outside Auto.
+- qwen4 mode: run 1-2 weeks (from Dec 6), then delete the 4-bit fallback pack in `~/.mlx-serve/packs/`.
+- A later mlx-serve whose llama.cpp loads Qwen4 GGUFs: UD-Q8_K_XL could then run without Splash.
+- `max_tokens` on personas used outside Auto.
+- Classic mode only: Gemma drafter (`--drafter`) never tried. The Oct 27 swap watch closed without swap growth.
 
 ## Throughput era split (2026-11-28)
 

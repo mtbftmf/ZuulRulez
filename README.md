@@ -1,8 +1,13 @@
-# MacLLM: dual-LLM stack on a Mac Studio M5 Max
+# MacLLM: local LLM stack on a Mac Studio M5 Max
 
 Generic single-model Gemma 4 builds for other Studios live in [`gemma/`](gemma/README.md); everything else in this README is the M5 Max.
 
-Local LLM setup that runs two models side by side behind Open WebUI: Flash-Next and Gemma 4, each in its own mlx-serve, with a scoring router that picks a model (and reasoning effort) per message. Everything runs on the Mac; both model servers are localhost-only.
+Local LLM setup behind Open WebUI, with a scoring router that picks a route (and reasoning effort) per message. Two modes, switched with one command (`llm-stack.py`, see [Single-model mode](#single-model-mode-qwen4-35b-a3b)):
+
+- **qwen4** (live since Dec 6, 2026): Qwen4-35B-A3B alone in one mlx-serve; the router sends quick replies with thinking off and the rest at high or xhigh effort.
+- **classic** (Oct-Dec 2026): Flash-Next and Gemma 4 side by side, each in its own mlx-serve.
+
+Everything runs on the Mac; the model servers are localhost-only. The Stack and Measured tables below describe classic mode unless a row says qwen4.
 
 ![Environment](docs/images/llm-environment.png)
 
@@ -11,15 +16,21 @@ Local LLM setup that runs two models side by side behind Open WebUI: Flash-Next 
 | Component | Setting |
 | --- | --- |
 | Hardware | Mac Studio M5 Max (18 CPU / 40 GPU), 128 GB, 1 TB, macOS 27.2 |
-| Workhorse | `flash-next` = MLX pack `ddalcu/Qwen3.8-Flash-Next-MLX-Serve-mixed-4-8bit` (4-bit affine, ~65 GB weights + 30 GB n-gram table mmapped), via `~/.mlx-serve/models/flash-next`. Vision and MTP included |
-| Flash server | [mlx-serve](https://github.com/ddalcu/mlx-serve) 26.11.2 (`brew pin`ned, MLX 0.32.5) on `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve`: `--ctx-size 196608 --mtp --no-pld --max-concurrent 2 --metrics` |
-| Router / vision / tasks | `gemma-4-26b-a4b-it-qat` = MLX pack `mlx-community/gemma-4-26B-A4B-it-qat-4bit` (~15 GB) via `~/.mlx-serve/models/gemma-4-26b-a4b-it-qat`, in a second mlx-serve on `127.0.0.1:11235`, LaunchAgent `com.$USER.mlx-serve-gemma`: `--ctx-size 32768 --max-concurrent 2 --metrics`. Thinking off unless a request turns it on (Gemma-* personas do). Moved from LM Studio Nov 3 |
-| Rollback | None since Nov 3: the AtomicChat `Qwen3.8-Flash-Next-AD-4.27bpw-Q4_K_M-M64` GGUF (88 GB) and LM Studio were removed after the blind quality check (`llm-compare.py`). Recovery from a broken mlx-serve or pack: the pin keeps mlx-serve at 26.11.2, `~/bin/mlx-upgrade.sh 26.10.3` goes back to the previous release (a prebuilt download, about a minute), and the packs re-download with `hf download` into the Hugging Face cache |
+| Mode | `~/.config/macllm-stack/mode`: `qwen4` since Dec 6 (`~/bin/llm-stack.py status`) |
+| qwen4: model and server | `qwen4-35b-a3b` = MLX pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit` (57 GB, vision and MTP included) in `~/.mlx-serve/packs/`, linked as `~/.mlx-serve/models/qwen4-35b-a3b`; mlx-serve 26.12.2 on `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve-qwen4`: `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. Wired ~40 GB idle |
+| classic: workhorse | `flash-next` = MLX pack `ddalcu/Qwen3.8-Flash-Next-MLX-Serve-mixed-4-8bit` (4-bit affine, ~65 GB weights + 30 GB n-gram table mmapped), via `~/.mlx-serve/models/flash-next`. Vision and MTP included |
+| classic: Flash server | [mlx-serve](https://github.com/ddalcu/mlx-serve) (26.12.2 now, `brew pin`ned; 26.11.2 when measured) on `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve`: `--ctx-size 196608 --mtp --no-pld --max-concurrent 2 --metrics` |
+| classic: router / vision / tasks | `gemma-4-26b-a4b-it-qat` = MLX pack `mlx-community/gemma-4-26B-A4B-it-qat-4bit` (~15 GB) via `~/.mlx-serve/models/gemma-4-26b-a4b-it-qat`, in a second mlx-serve on `127.0.0.1:11235`, LaunchAgent `com.$USER.mlx-serve-gemma`: `--ctx-size 32768 --max-concurrent 2 --metrics`. Thinking off unless a request turns it on (Gemma-* personas do). Moved from LM Studio Nov 3 |
+| Rollback | qwen4 → classic: `~/bin/llm-stack.py classic` (about a minute; Flash and Gemma packs stay on disk). 8-bit → 4-bit Qwen4 pack: `llm-stack.py pack 4bit`. The Flash GGUF and LM Studio were removed Nov 3 after the blind quality check (`llm-compare.py`). Recovery from a broken mlx-serve or pack: the pin keeps mlx-serve at 26.12.2, `~/bin/mlx-upgrade.sh <version>` goes back to an earlier release (a prebuilt download, about a minute), and the packs re-download with `hf download` into the Hugging Face cache |
 | Front end | Open WebUI 0.12, launchd daemon on `:8080`, data in `~/open-webui-data` |
 | HTTPS | Caddy (`brew services`) with its own local CA: Open WebUI on `:8443`, System Monitor on `:9443`; HTTP ports still open. Setup, per-device CA trust and the two-network name issue: `m5/docs/m5-max-https.md` |
 | GPU wired limit | `iogpu.wired_limit_mb` = 114688 (112 GiB), set at boot by the LaunchDaemon `com.user.m5-wired-limit` (it resets to 0 on reboot; see `m5/docs/m5-operations.md`) |
 
-## Measured (Flash Oct 24-25, Gemma Nov 3, 2026: both on mlx-serve)
+## Measured, qwen4 mode (Dec 6, 2026)
+
+Qwen4-35B-A3B 8-bit on mlx-serve 26.12.2, effort high: decode 135 tok/s (512 tokens), TTFT 134 ms, prefill 5,910 tok/s @ 7.8K; wired ~40 GB idle. Graded with `llm-compare.py` (140 items: base 20, hard 36, vision 39, 12-turn chat with images 36, ~110K-token codebase 9): 127 and 129 in two runs. Same set: unsloth MLX 4-bit 120; unsloth UD-Q8_K_XL GGUF on Splash 132 and 127; loop adapter (Splash) 126-128 at 27-42% lower decode. Details per tier in `CHANGELOG.md` (Dec 6).
+
+## Measured, classic mode (Flash Oct 24-25, Gemma Nov 3, 2026: both on mlx-serve)
 
 | | Flash-Next (mlx-serve + MTP) | Gemma 4 26B (mlx-serve) |
 | --- | --- | --- |
@@ -146,18 +157,20 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 - Open WebUI changes need `OWUI_TOKEN`: in the Open WebUI browser tab's console run `copy(localStorage.token)`, then in Terminal `export OWUI_TOKEN="$(pbpaste)" && pbcopy </dev/null`. `--no-owui` switches the servers only.
 - Saved classic values (router valves, task model) and the replaced router code live in `~/.config/macllm-stack/`.
 - First run: the pack is moved from `~/llm-trial` (left by `model-trial.sh` with `KEEP=1`) to `~/.mlx-serve/packs/` and linked as `~/.mlx-serve/models/qwen4-35b-a3b`, or downloaded there if it is gone.
-- Known limits (Dec 6 tests): Qwen4 can spend the whole token cap reasoning on a fiddly image late in a long chat, and on mlx-serve it missed a ~116K lookup among near-identical lines 3 of 6 times (Splash 3/3). The System Monitor's Gemma row stays empty in qwen4 mode; `m5-report.sh` reports Gemma down.
+- Known limits (Dec 6 tests): Qwen4 can spend the whole token cap reasoning on a fiddly image late in a long chat (clock turn passed 2 of 6 runs), and the 8-bit on mlx-serve missed a ~116K lookup among near-identical lines 3 of 6 times (UD-Q8_K_XL GGUF on Splash: 5 of 6). The System Monitor (monitor branch) and `m5-report.sh` follow the mode: one Qwen4 row, no Gemma.
 
 ## Daily operations
 
 | Task | Command |
 | --- | --- |
-| Start / reload both models | `~/bin/flash-up.sh` (both mlx-serve agents, warm-up, checks) |
+| Which mode, which servers | `~/bin/llm-stack.py status` |
+| Switch mode / Qwen4 pack | `~/bin/llm-stack.py qwen4` or `classic` (needs `OWUI_TOKEN`; `--dry-run` first); `llm-stack.py pack 8bit` or `4bit` |
+| Start / reload the models | `~/bin/flash-up.sh` (the current mode's mlx-serve agents, warm-up, checks) |
 | Stop everything | `~/bin/flash-down.sh` (`STOP_MLX=0` keeps Flash, `STOP_GEMMA=0` keeps Gemma) |
-| Is Flash / Gemma up? | `curl -s http://127.0.0.1:11234/health` / `curl -s http://127.0.0.1:11235/health` |
+| Is the model up? | `curl -s http://127.0.0.1:11234/health` (Qwen4 or Flash); classic Gemma `:11235/health` |
 | Restart Flash only | `STOP_GEMMA=0 STOP_OWUI=0 ~/bin/flash-down.sh && OWUI_LABEL= ~/bin/flash-up.sh` (not `kickstart -k`: it does not reload a plist, `m5-operations.md` §2) |
 | Restart Gemma only | `STOP_MLX=0 STOP_OWUI=0 ~/bin/flash-down.sh && OWUI_LABEL= ~/bin/flash-up.sh` |
-| Logs | `~/.mlx-serve/logs/mlx-serve-11234.log` (Flash), `mlx-serve-11235.log` (Gemma); launchd output in `~/Library/Logs/mlx-serve.log`, `mlx-serve-gemma.log` |
+| Logs | `~/.mlx-serve/logs/mlx-serve-11234.log` (Qwen4 or Flash), `mlx-serve-11235.log` (Gemma); launchd output in `~/Library/Logs/mlx-serve-qwen4.log`, `mlx-serve.log`, `mlx-serve-gemma.log` |
 | Metrics (tok/s, memory, TTFT) | `curl -s http://127.0.0.1:11234/metrics.json` (Flash), `:11235/metrics.json` (Gemma) |
 | Upgrade Open WebUI (with backup and rollback) | `~/bin/owui-upgrade.sh` |
 | Upgrade mlx-serve (stop, upgrade, restart, re-pin; rollback by version) | `~/bin/mlx-upgrade.sh --check`, then `~/bin/mlx-upgrade.sh`; roll back by version, e.g. `~/bin/mlx-upgrade.sh 26.10.3` |
@@ -178,7 +191,7 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 | Copy a persona setting to sibling personas | `owui-sync-flash.sh` (report → dry run → `DRY_RUN=0`) |
 | Fix one line in every persona's system prompt | `owui-prompt-lines.py` (report), then `--apply`; rules in `~/.config/owui-prompt-lines.json` (example in `m5/config/`) |
 | Same for your personal system prompt (Settings → General, `ui.system`) | `owui-prompt-lines.py --user`, then `--user --apply`; reload every open Open WebUI tab right after, or a stale tab can save the old prompt back |
-| Sync Open WebUI memories with the system profile | `owui-memories.py` (report), then `--apply`; `--list`, `--delete ID`. Source: "Open WebUI memory text" in `m5/docs/M5_MAX_SYSTEM_PROFILE.md` |
+| Sync Open WebUI memories with the system profile | `owui-memories.py` (report), then `--apply` (also deletes memories under the doc's "Retired keys"); `--list`, `--delete ID`. Source: "Open WebUI memory text" in `m5/docs/M5_MAX_SYSTEM_PROFILE.md` |
 | Re-sort dropdown | `~/bin/owui-sort-models.sh` |
 | See where Auto would send a message | `/route <message>` in a throwaway Auto chat |
 | Restart HTTPS front end after editing `/opt/homebrew/etc/Caddyfile` | `brew services restart caddy` |

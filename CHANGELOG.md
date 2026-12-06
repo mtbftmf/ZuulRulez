@@ -3,6 +3,18 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Docs pass for qwen4 mode. README: title and intro name both modes; Stack table gains Mode and qwen4 rows, classic rows
+  labelled, rollback row says `llm-stack.py classic` / `pack 4bit` and mlx-serve 26.12.2; a qwen4 Measured section
+  (decode 135, prefill 5,910 @ 7.8K, ~40 GB wired idle, 127 / 129 of 140); daily-operations rows for mode status and
+  switching, health and logs per mode; known limits updated with the two-run counts. System profile: new "Current
+  mode" section (pack, server, router, personas, measured, backups, what was tried and not used), classic sections
+  labelled, Still open replaced. Open WebUI memory text rewritten for qwen4 under new keys (M5 Max LLM engine, M5 Max
+  LLM effort; measured performance keeps its key). `owui-memories.py`: a "Retired keys: a; b" line in the doc section
+  deletes memories with those keys (reported first, deleted with `--apply` after the usual backup); it refuses a key
+  that is also a current item. `m5-report.sh`: the models section and log tail follow the mode (Qwen4 :11234 only).
+  Why: README, profile and memories still described Flash + Gemma as live, so local models answered from stale facts.
+  Result: `owui-memories.py` tested against a stub memory API (report and apply: 2 adds, 1 replace, 2 retired deletes,
+  other memories untouched); m5-report.sh not syntax-checked here (no zsh in the workspace).
 - Second run of the live 8-bit MLX (ddalcu pack on mlx-serve 26.12.2 at :11234, graded in place, effort high): base
   20/20; hard 32/36 (116K lookup 1/3: one "None, retired" and one 8192 cap hit with no loop; LRU 2/3 on a missing
   `import time`; CSV 3/3; multiplication 2/3, a cap hit); vision 36/39 (serial only); 12-turn chat 32/36 (clock turn

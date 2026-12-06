@@ -93,7 +93,11 @@ llm_one(){
 }
 llm_args(){ ps -axo command | grep '[m]lx-serve' | grep -o -e '--port [0-9]*' -e '--ctx-size [0-9]*' }
 mem_report(){ sysctl vm.swapusage iogpu.wired_limit_mb; memory_pressure | tail -1 }
-log_tail(){ tail -n $MAXL "$HOME/Library/Logs/mlx-serve.log" }
+log_tail(){
+  local f="$HOME/Library/Logs/mlx-serve.log"
+  [[ "$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null)" == qwen4 ]] && f="$HOME/Library/Logs/mlx-serve-qwen4.log"
+  tail -n $MAXL "$f"
+}
 log_list(){ ls -lt "$HOME/Library/Logs" | head -15 }
 health_report(){ "$HOME/bin/m5-health.sh" }
 drift_report(){ "$HOME/bin/m5-drift.sh"; print "m5-drift.sh exit $?" }
@@ -108,7 +112,10 @@ body(){
       repo)   section "repo";             run "head" repo_head; run "status --porcelain" repo_status; run "commits ahead of origin/MacLLM (no fetch)" repo_ahead ;;
       bin)    section "~/bin vs repo m5/bin"; run "classification" bin_report ;;
       gate)   section "security gate";    run "m5-secops.sh gate (does not run refresh)" gate_report ;;
-      llm)    section "models";           run "Flash :11234" llm_one 11234; run "Gemma :11235" llm_one 11235; run "serve args" llm_args ;;
+      llm)    section "models"
+              if [[ "$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null)" == qwen4 ]]; then run "Qwen4 :11234 (qwen4 mode)" llm_one 11234
+              else run "Flash :11234" llm_one 11234; run "Gemma :11235" llm_one 11235; fi
+              run "serve args" llm_args ;;
       mem)    section "memory";           run "swap, wired limit, pressure" mem_report ;;
       logs)   section "logs";             run "mlx-serve.log tail" log_tail; run "newest files in ~/Library/Logs" log_list ;;
       health) section "m5-health.sh";     run "m5-health.sh" health_report ;;
