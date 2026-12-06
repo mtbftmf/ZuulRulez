@@ -3,6 +3,18 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Loop adapter trial (sliderforthewin/Looped-Qwen4-35B-A3B, mlx/default_t2 and default_t3: middle layers 12-27 run 2 or
+  3 times a token; format mlx_serve_looped_qwen4_exp_v1), Splash 1.7.7, ddalcu 8-bit MLX + RadixArk DFlash2, effort
+  high, all tiers, the live 8-bit Qwen4 beside it (wired 82-86 GB). No loop / 2 passes / 3 passes: decode 139 / 101 /
+  81 tok/s on 512 tokens, prefill 5,020 / 3,572 / 2,755 tok/s at 7.8K, TTFT 76 / 104 / 133 ms; base 19 / 20 / 19 of
+  20; hard 30 / 31 / 33 of 36 (multiplication 0 / 1 / 2 of 3, seating 2 / 3 / 3, DST 2 / 1 / 3, CSV 2 / 2 / 1) in
+  6.1 / 6.9 / 8.8 min; vision 36/39 all three; 12-turn chat 30 / 31 / 32 of 36; 110K long tier 8/9 all three in
+  1.9 / 3.0 / 3.9 min; all 140 graded items 123 / 126 / 128. The no-loop Splash hard run was low: the same pack on
+  mlx-serve without a loop scored 33/36 (multiplication 3/3), so 3 passes matches production rather than beating it.
+  mlx-serve 26.12.2 has no loop-adapter option. A first attempt ran on mlx-serve at effort medium because zsh does
+  not split an unquoted `$S` (env got one variable, KEEP="1 ENGINE=splash ..."); its results were deleted and the
+  runs repeated with `export` in a subshell. Why: the thread's first post measured the adapter's speed cost only.
+  Result: small gains on hard reasoning, none on vision or long code, for -27% / -42% decode; not adopted.
 - Uncensored GGUF trial: OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF Q8_0 (+ BF16 mmproj) on Splash 1.7.7 with the
   RadixArk DFlash2 draft, the live 8-bit Qwen4 beside it (wired 83.4 GB with both), against ddalcu's 8-bit MLX on
   mlx-serve: decode 134-141 vs 135 tok/s on 512 tokens, TTFT 77 vs 134 ms, prefill 5,093 vs 5,910 tok/s at 7.8K;
