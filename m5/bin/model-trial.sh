@@ -24,7 +24,9 @@
 #   TRIAL_LOAD_TIMEOUT=600 seconds to wait for a model; a server answering HTTP 5xx for 30 s stops the trial early.
 #   ENGINE=splash serves an MLX or GGUF folder with Splash (github.com/incoai/splash, Homebrew incoai/tap/splash).
 #   It needs DRAFT_REPO (its DFlash2 draft, e.g. RadixArk/Qwen4-35B-A3B-Dflash2) so the draft stays in ~/llm-trial;
-#   SPLASH_DATA_DIR points at ~/llm-trial/splash-data. If Splash was not installed, the trial installs it and
+#   SPLASH_DATA_DIR points at ~/llm-trial/splash-data. A GGUF repo works on Splash only: TRIAL_INCLUDE picks the files
+#   (space-separated globs, e.g. TRIAL_INCLUDE="*Q8_0* *mmproj*"), the trial serves the one GGUF target with
+#   --model-dir and its BF16/F16/F32 mmproj with --mmproj (without one, text only and the vision tier fails). If Splash was not installed, the trial installs it and
 #   uninstalls it (and the tap) afterwards, unless KEEP=1.
 #   Same model on two engines:  KEEP=1 DRAFT_REPO=d/r model-trial.sh m/r, then ENGINE=mometal DRAFT_REPO=d/r model-trial.sh m/r
 # Settings (environment): TRIAL_PORT=11236  TRIAL_CTX=131072  HARD_RUNS=3  MTP=1 (0 = no --mtp)
@@ -60,7 +62,7 @@ MOMETAL_CACHE="${MOMETAL_CACHE:-1}"
 DANKATTN_GIT="${DANKATTN_GIT:-https://github.com/Dankpaws/DankAttn}"; DANKATTN_REF="${DANKATTN_REF:-main}"
 TRIAL_EFFORT="${TRIAL_EFFORT:-}"
 TRIAL_PIP_PINS="${TRIAL_PIP_PINS-opentelemetry-api<1.46}"; TRIAL_LOAD_TIMEOUT="${TRIAL_LOAD_TIMEOUT:-600}"
-TRIAL_TESTS="${TRIAL_TESTS:-all}"; VISION_RUNS="${VISION_RUNS:-3}"; VISION_BASELINE="${VISION_BASELINE:-gemma-vision}";
+TRIAL_INCLUDE="${TRIAL_INCLUDE:-}"; TRIAL_TESTS="${TRIAL_TESTS:-all}"; VISION_RUNS="${VISION_RUNS:-3}"; VISION_BASELINE="${VISION_BASELINE:-gemma-vision}";
 CHAT_RUNS="${CHAT_RUNS:-3}"; CHAT_BASELINE="${CHAT_BASELINE:-mlx-26.12-chat}";
 LONG_RUNS="${LONG_RUNS:-3}"; LONG_BASELINE="${LONG_BASELINE:-mlx-26.12-long}"; TRIAL_SWEEP="${TRIAL_SWEEP:-}"; TRIAL_TAG="${TRIAL_TAG:-}"
 
@@ -153,10 +155,30 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
-echo "→ Downloading $REPO to $(tilde "$DIR") (resumes if interrupted)"
-"$HF_BIN" download "$REPO" --local-dir "$DIR" >/dev/null || die "download failed"
+echo "→ Downloading $REPO to $(tilde "$DIR") (resumes if interrupted)${TRIAL_INCLUDE:+, only: $TRIAL_INCLUDE}"
+if [[ -n "$TRIAL_INCLUDE" ]]; then
+  read -r -a PATS <<<"$TRIAL_INCLUDE"          # read, not word-splitting: the globs must reach hf unexpanded
+  for p in "${PATS[@]}"; do                     # one call per pattern: hf and huggingface-cli parse --include differently
+    "$HF_BIN" download "$REPO" --local-dir "$DIR" --include "$p" >/dev/null || die "download of $p failed"
+  done
+else
+  "$HF_BIN" download "$REPO" --local-dir "$DIR" >/dev/null || die "download failed"
+fi
 du -sh "$DIR" | sed 's/^/  /'
-if [[ "$ENGINE" == dankattn ]]; then
+GGUF=""; MMPROJ=""
+if [[ -n "$(find "$DIR" -name '*.gguf' ! -iname '*mmproj*' -print -quit 2>/dev/null)" ]]; then
+  [[ "$ENGINE" == splash ]] || die "$REPO is a GGUF repo: only ENGINE=splash serves GGUF"
+  targets=$(find "$DIR" -name '*.gguf' ! -iname '*mmproj*' | sed -E 's/-[0-9]{5}-of-[0-9]{5}\.gguf$/.gguf/' | sort -u)
+  [[ $(wc -l <<<"$targets") -eq 1 ]] || die "several GGUF targets in $(tilde "$DIR"); pick one with TRIAL_INCLUDE (e.g. \"*Q8_0* *mmproj*\"):
+$(sed "s|$HOME|~|; s/^/  /" <<<"$targets")"
+  GGUF=$(find "$DIR" -name '*.gguf' ! -iname '*mmproj*' | sort | head -1)
+  for want in bf16 f16 f32; do
+    MMPROJ=$(find "$DIR" -iname '*mmproj*.gguf' -iname "*$want*" | sort | head -1)
+    [[ -n "$MMPROJ" ]] && break
+  done
+  echo "  GGUF: $(tilde "$GGUF")"
+  if [[ -n "$MMPROJ" ]]; then echo "  mmproj: $(tilde "$MMPROJ")"; else echo "  mmproj: none (text only; the vision tier will fail)"; fi
+elif [[ "$ENGINE" == dankattn ]]; then
   [[ -f "$DIR/manifest.json" ]] || die "no manifest.json at the repo root; is this a DankAttn pack?"
 else
   [[ -f "$DIR/config.json" ]] || die "no config.json at the repo root; is this an MLX model folder?"
@@ -233,8 +255,9 @@ if [[ "$ENGINE" == mlx-serve ]]; then
   if [[ -n "$DRAFT_DIR" ]]; then ARGS+=(--drafter "$DRAFT_DIR"); elif [[ "$MTP" == 1 ]]; then ARGS+=(--mtp); fi
 elif [[ "$ENGINE" == splash ]]; then
   # --model must look like a Hub ID (owner/repo) even with --model-dir; it is only the name the API reports
-  ARGS=(serve --model "local/$NAME" --model-dir "$DIR" --draft-model "$DRAFT_DIR" --host 127.0.0.1 --port "$PORT"
+  ARGS=(serve --model "local/$NAME" --model-dir "${GGUF:-$DIR}" --draft-model "$DRAFT_DIR" --host 127.0.0.1 --port "$PORT"
         --max-context "$((CTX / 1024))K" --idle-release off)
+  [[ -n "$MMPROJ" ]] && ARGS+=(--mmproj "$MMPROJ")
 elif [[ "$ENGINE" == dankattn ]]; then
   ARGS=("$SRC_DIR/server/dankattn_server.py" --pack "$DIR" --engine "$SRC_DIR/build/dankattn" --port "$PORT" \
         --cap "$CTX" --model-id "$NAME")

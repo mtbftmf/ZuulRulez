@@ -3,6 +3,14 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- model-trial.sh `TRIAL_INCLUDE` (space-separated globs, one `hf download --include` per pattern, since hf and
+  huggingface-cli parse repeated --include differently) and GGUF on Splash: a repo holding one GGUF target is served
+  with `--model-dir <file>` and its BF16, F16 or F32 mmproj with `--mmproj` (Splash takes no Q8_0 projector for
+  Qwen4); several targets stop the trial with the list; a GGUF repo on any other engine is refused. Why: a Reddit
+  user reports OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF Q8_0 as faster and sometimes smarter than the 8-bit
+  MLX build, and a whole GGUF repo is every quant. Result: tested with stand-ins (several quants refused; with
+  "*Q8_0* *mmproj*" two downloads, the Q8_0 target and the BF16 projector passed, served, cleaned up; mlx-serve
+  refused); not yet run on the M5.
 - Qwen4 8-bit pack trial (ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit: 8-bit affine g64 everywhere, routers and vision
   tower bf16, 8-bit MTP head; 57 GB on disk), mlx-serve 26.12.2, `TRIAL_TESTS=full`, effort high, the 4-bit Qwen4 live
   beside it (wired 68.6 GB with both loaded), compared with the unsloth 4-bit runs: decode 134.6 vs 115.2 tok/s,
