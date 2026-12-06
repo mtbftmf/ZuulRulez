@@ -3,6 +3,24 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Uncensored GGUF trial: OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF Q8_0 (+ BF16 mmproj) on Splash 1.7.7 with the
+  RadixArk DFlash2 draft, the live 8-bit Qwen4 beside it (wired 83.4 GB with both), against ddalcu's 8-bit MLX on
+  mlx-serve: decode 134-141 vs 135 tok/s on 512 tokens, TTFT 77 vs 134 ms, prefill 5,093 vs 5,910 tok/s at 7.8K;
+  base 20/20 both; hard 32/36 in 5.2 min vs 33/36 in 8.0 (DST 1/3 vs 3/3, CSV 2/3 vs 1/3, ~116K lookup 2/3 both);
+  vision 36/39 in 1.7 min vs 35/39 in 2.9; 12-turn chat 28/36 vs 31/36 (clock read 4:40 and 5:39); 110K long tier
+  8/9 both in 1.9 vs 3.3 min. One ~116K miss was a real thinking loop: the same "staffing note" line 27 times to the
+  8192 cap, on Splash at long context like the Reddit report. Why: a Reddit user found it "faster, more direct and
+  sometimes smarter". Result: quality within run-to-run noise of the 8-bit MLX; the 35-45% shorter tier times are the
+  Splash drafter, measured before on the 4-bit MLX pack too; "smarter" not seen.
+- llm-compare.py: the answer-text loop check ignores lines with no letters or digits (an LRU-cache answer that
+  passed was flagged x6 for a repeated `# ----------` divider). model-trial.sh `TRIAL_LOOP_REPO` (Splash only):
+  downloads `TRIAL_LOOP_INCLUDE` (default `mlx/*`) of a looped-Qwen4 adapter repo, serves with
+  `--loop-adapter <folder with loop_adapter_mlx.json>` (Splash 1.7.7: runs the middle layers two or three times a
+  token, with their own KV and state), `TRIAL_LOOP_MATCH` picks among several folders, labels get
+  `-loop-<folder>`. Why: the thread's first post benchmarked Splash's loop adapter for speed only (161 -> 107 / 98
+  tok/s at 2 / 3 passes); its author claims LiveCodeBench v6 48.3% -> 66.7%, an independent RTX 5090 run found
+  88/110 -> 91/110 at two passes and 88/110 at three. Result: tested with stand-ins (one adapter folder found and
+  passed; several refused with the list; MATCH picks one); not yet run on the M5.
 - model-trial.sh: MTP draft heads shipped beside a GGUF (`mtp-*.gguf`, `*-mtp.gguf`) are not counted as targets.
   Why: OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF ships `mtp-Qwen4-35B-A3B-Uncensored-Q8_0.gguf`, which
   `*Q8_0*` also matched, and the trial stopped at "several GGUF targets" after the 58 GB download (kept with

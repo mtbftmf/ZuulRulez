@@ -26,7 +26,10 @@
 #   It needs DRAFT_REPO (its DFlash2 draft, e.g. RadixArk/Qwen4-35B-A3B-Dflash2) so the draft stays in ~/llm-trial;
 #   SPLASH_DATA_DIR points at ~/llm-trial/splash-data. A GGUF repo works on Splash only: TRIAL_INCLUDE picks the files
 #   (space-separated globs, e.g. TRIAL_INCLUDE="*Q8_0* *mmproj*"), the trial serves the one GGUF target with
-#   --model-dir and its BF16/F16/F32 mmproj with --mmproj (without one, text only and the vision tier fails). If Splash was not installed, the trial installs it and
+#   --model-dir and its BF16/F16/F32 mmproj with --mmproj (without one, text only and the vision tier fails).
+#   TRIAL_LOOP_REPO=sliderforthewin/Looped-Qwen4-35B-A3B (Splash only) downloads TRIAL_LOOP_INCLUDE (default "mlx/*")
+#   and serves with --loop-adapter <the folder holding loop_adapter_mlx.json>; several such folders need
+#   TRIAL_LOOP_MATCH=<text in the wanted folder's path>. Labels get "-loop-<folder>" unless TRIAL_TAG is set. If Splash was not installed, the trial installs it and
 #   uninstalls it (and the tap) afterwards, unless KEEP=1.
 #   Same model on two engines:  KEEP=1 DRAFT_REPO=d/r model-trial.sh m/r, then ENGINE=mometal DRAFT_REPO=d/r model-trial.sh m/r
 # Settings (environment): TRIAL_PORT=11236  TRIAL_CTX=131072  HARD_RUNS=3  MTP=1 (0 = no --mtp)
@@ -62,7 +65,8 @@ MOMETAL_CACHE="${MOMETAL_CACHE:-1}"
 DANKATTN_GIT="${DANKATTN_GIT:-https://github.com/Dankpaws/DankAttn}"; DANKATTN_REF="${DANKATTN_REF:-main}"
 TRIAL_EFFORT="${TRIAL_EFFORT:-}"
 TRIAL_PIP_PINS="${TRIAL_PIP_PINS-opentelemetry-api<1.46}"; TRIAL_LOAD_TIMEOUT="${TRIAL_LOAD_TIMEOUT:-600}"
-TRIAL_INCLUDE="${TRIAL_INCLUDE:-}"; TRIAL_TESTS="${TRIAL_TESTS:-all}"; VISION_RUNS="${VISION_RUNS:-3}"; VISION_BASELINE="${VISION_BASELINE:-gemma-vision}";
+TRIAL_INCLUDE="${TRIAL_INCLUDE:-}"; TRIAL_LOOP_REPO="${TRIAL_LOOP_REPO:-}"; TRIAL_LOOP_INCLUDE="${TRIAL_LOOP_INCLUDE:-mlx/*}"
+TRIAL_LOOP_MATCH="${TRIAL_LOOP_MATCH:-}"; TRIAL_TESTS="${TRIAL_TESTS:-all}"; VISION_RUNS="${VISION_RUNS:-3}"; VISION_BASELINE="${VISION_BASELINE:-gemma-vision}";
 CHAT_RUNS="${CHAT_RUNS:-3}"; CHAT_BASELINE="${CHAT_BASELINE:-mlx-26.12-chat}";
 LONG_RUNS="${LONG_RUNS:-3}"; LONG_BASELINE="${LONG_BASELINE:-mlx-26.12-long}"; TRIAL_SWEEP="${TRIAL_SWEEP:-}"; TRIAL_TAG="${TRIAL_TAG:-}"
 
@@ -78,6 +82,7 @@ REPO="${1:-}"
 [[ "$REPO" == */* && "$REPO" != *" "* ]] || die "usage: $(basename "$0") owner/repo   (or --remove <name>)"
 case "$ENGINE" in mlx-serve|mometal|dankattn|splash) ;; *) die "ENGINE must be mlx-serve, mometal, dankattn or splash";; esac
 [[ "$ENGINE" != splash || -n "$DRAFT_REPO" ]] || die "ENGINE=splash needs DRAFT_REPO (e.g. RadixArk/Qwen4-35B-A3B-Dflash2)"
+[[ -z "$TRIAL_LOOP_REPO" || "$ENGINE" == splash ]] || die "TRIAL_LOOP_REPO needs ENGINE=splash (--loop-adapter)"
 [[ -n "$TRIAL_EFFORT" ]] || { [[ "$ENGINE" == dankattn ]] && TRIAL_EFFORT=high || TRIAL_EFFORT=medium; }
 case "$TRIAL_TESTS" in all|bench|vision|chat|long|full) ;; *) die "TRIAL_TESTS must be all, bench, vision, chat, long or full";; esac
 [[ -z "$TRIAL_SWEEP" || "$TRIAL_SWEEP" =~ ^[0-9,]+$ ]] || die "TRIAL_SWEEP must be token counts, e.g. 32768"
@@ -85,6 +90,7 @@ case "$TRIAL_TESTS" in all|bench|vision|chat|long|full) ;; *) die "TRIAL_TESTS m
 [[ -z "$DRAFT_REPO" || ( "$DRAFT_REPO" == */* && "$DRAFT_REPO" != *" "* ) ]] || die "DRAFT_REPO must be owner/repo"
 NAME="${REPO##*/}"; DIR="$TRIAL_DIR/$NAME"; URL="http://127.0.0.1:$PORT"
 DRAFT_DIR=""; [[ -n "$DRAFT_REPO" ]] && DRAFT_DIR="$TRIAL_DIR/${DRAFT_REPO##*/}"
+LOOP_ROOT=""; LOOP_DIR=""; [[ -n "$TRIAL_LOOP_REPO" ]] && LOOP_ROOT="$TRIAL_DIR/${TRIAL_LOOP_REPO##*/}"
 SRC_DIR="$TRIAL_DIR/mometal-src"; CACHE_DIR="$TRIAL_DIR/mometal-cache"
 [[ "$ENGINE" == dankattn ]] && SRC_DIR="$TRIAL_DIR/dankattn-src"
 [[ "$ENGINE" == splash ]] && SRC_DIR="$TRIAL_DIR/splash-data"
@@ -136,7 +142,7 @@ cleanup() {
     echo "  kept Splash (KEEP=1); remove later with: brew uninstall --formula splash$([[ "$SPLASH_TAPPED" == 1 ]] && echo " && brew untap incoai/tap")"
   fi
   local d
-  for d in "$DIR" "$DRAFT_DIR" "$([[ "$ENGINE" != mlx-serve ]] && echo "$SRC_DIR")" "$([[ "$ENGINE" == mometal ]] && echo "$CACHE_DIR")"; do
+  for d in "$DIR" "$DRAFT_DIR" "$LOOP_ROOT" "$([[ "$ENGINE" != mlx-serve ]] && echo "$SRC_DIR")" "$([[ "$ENGINE" == mometal ]] && echo "$CACHE_DIR")"; do
     [[ -n "$d" && -d "$d" ]] || continue
     if [[ "$KEEP" != 1 ]]; then
       echo "→ Removing $(tilde "$d") ($(du -sh "$d" 2>/dev/null | cut -f1))"; rm -rf "${d:?}"
@@ -189,6 +195,17 @@ if [[ -n "$DRAFT_REPO" ]]; then
   echo "→ Downloading drafter $DRAFT_REPO to $(tilde "$DRAFT_DIR")"
   "$HF_BIN" download "$DRAFT_REPO" --local-dir "$DRAFT_DIR" >/dev/null || die "drafter download failed"
   du -sh "$DRAFT_DIR" | sed 's/^/  /'
+fi
+if [[ -n "$TRIAL_LOOP_REPO" ]]; then
+  echo "→ Downloading loop adapter $TRIAL_LOOP_REPO ($TRIAL_LOOP_INCLUDE) to $(tilde "$LOOP_ROOT")"
+  "$HF_BIN" download "$TRIAL_LOOP_REPO" --local-dir "$LOOP_ROOT" --include "$TRIAL_LOOP_INCLUDE" >/dev/null || die "loop adapter download failed"
+  loops=$(find "$LOOP_ROOT" -name loop_adapter_mlx.json -not -path '*/.cache/*' -exec dirname {} \; | sort)
+  [[ -n "$TRIAL_LOOP_MATCH" ]] && loops=$(grep -F -- "$TRIAL_LOOP_MATCH" <<<"$loops" || true)
+  [[ -n "$loops" ]] || die "no loop_adapter_mlx.json under $(tilde "$LOOP_ROOT")${TRIAL_LOOP_MATCH:+ matching $TRIAL_LOOP_MATCH} (try TRIAL_LOOP_INCLUDE)"
+  [[ $(wc -l <<<"$loops") -eq 1 ]] || die "several loop adapters; pick one with TRIAL_LOOP_MATCH:
+$(sed "s|$HOME|~|; s/^/  /" <<<"$loops")"
+  LOOP_DIR="$loops"
+  echo "  loop adapter: $(tilde "$LOOP_DIR") ($(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(", ".join(f"{k}={d[k]}" for k in d if isinstance(d[k], (int, str)) and len(str(d[k])) < 40)[:160])' "$LOOP_DIR/loop_adapter_mlx.json" 2>/dev/null))"
 fi
 if [[ "$ENGINE" == mometal ]]; then
   echo "→ Building mometal ($MOMETAL_REF) in $(tilde "$SRC_DIR")"
@@ -260,6 +277,7 @@ elif [[ "$ENGINE" == splash ]]; then
   ARGS=(serve --model "local/$NAME" --model-dir "${GGUF:-$DIR}" --draft-model "$DRAFT_DIR" --host 127.0.0.1 --port "$PORT"
         --max-context "$((CTX / 1024))K" --idle-release off)
   [[ -n "$MMPROJ" ]] && ARGS+=(--mmproj "$MMPROJ")
+  [[ -n "$LOOP_DIR" ]] && ARGS+=(--loop-adapter "$LOOP_DIR")
 elif [[ "$ENGINE" == dankattn ]]; then
   ARGS=("$SRC_DIR/server/dankattn_server.py" --pack "$DIR" --engine "$SRC_DIR/build/dankattn" --port "$PORT" \
         --cap "$CTX" --model-id "$NAME")
@@ -297,6 +315,7 @@ command -v vm_stat >/dev/null && vm_stat | awk '/Pages wired/{gsub("\\.","",$4);
 
 LABEL="trial-$NAME"; [[ "$ENGINE" != mlx-serve ]] && LABEL="trial-$ENGINE-$NAME"
 [[ -n "$TRIAL_TAG" ]] && LABEL="$LABEL-$TRIAL_TAG"
+[[ -z "$TRIAL_TAG" && -n "$LOOP_DIR" ]] && LABEL="$LABEL-loop-${LOOP_DIR##*/}"
 extra_tier() {   # tier runs baseline
   echo "→ grade, $1 tier ($2 runs)"
   python3 "$BIN/llm-compare.py" grade --label "$LABEL-$1" --url "$URL/v1" --model "$ID" --effort "$TRIAL_EFFORT" --tier "$1" --runs "$2"

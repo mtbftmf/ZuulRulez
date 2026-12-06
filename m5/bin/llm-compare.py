@@ -297,7 +297,7 @@ def answer_loop_check(text, repeats=6, min_len=30):
     counts = {}
     for l in text.splitlines():
         l = l.strip()
-        if len(l) >= min_len:
+        if len(l) >= min_len and re.search(r"[A-Za-z0-9]", l):   # not divider lines such as "# -----"
             counts[l] = counts.get(l, 0) + 1
     if counts:
         top, n = max(counts.items(), key=lambda kv: kv[1])
