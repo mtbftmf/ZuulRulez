@@ -3,6 +3,15 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Switched to single-model mode on the M5 (12:21): `llm-stack.py qwen4` moved the kept pack, loaded
+  com.$USER.mlx-serve-qwen4 (Qwen4 served in ~6 s), stopped and disabled Flash and Gemma, pushed Auto Router
+  v1.5.0 -> v1.6.0 (old code and default valves saved in ~/.config/macllm-stack/), set the task model to Qwen4,
+  created 8 Qwen4-* personas and hid the 8 Flash-* and 7 Gemma-* ones; the thinking check passed (quick: no
+  reasoning; high: reasoning). Open WebUI's database was copied first (sqlite3 .backup, 289 MB). Images go to
+  the quick route, thinking off, as they went to Gemma: vision tier with thinking off 30/39 in 1.9 min (Gemma
+  with thinking on 31/39 in 9.5 min; Qwen4 with thinking on 36/39). Thinking off loses counting (0/3, read 9-10
+  of 11 blue circles) and the clock (0/3: 4:40, 4:35, 7:30), both 3/3 with thinking; everything else 3/3 or the
+  serial number (0/3 for every model). `/flash` with an image sends it to the strong route (high) for those.
 - Single-model mode, step 2 of the plan: `m5/bin/llm-stack.py qwen4 | classic | status` switches the whole stack both
   ways. qwen4: Qwen4-35B-A3B (unsloth MLX 4-bit) alone on :11234 from a new agent `com.$USER.mlx-serve-qwen4`
   (`m5/launchd/qwen4/mlx-serve-qwen4.plist.template`: 196K context, MTP, 2 concurrent, metrics); the pack is moved
