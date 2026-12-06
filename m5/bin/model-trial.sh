@@ -30,7 +30,7 @@
 # Settings (environment): TRIAL_PORT=11236  TRIAL_CTX=131072  HARD_RUNS=3  MTP=1 (0 = no --mtp)
 #   KEEP=1 keeps the download for another run   STOP_GEMMA=0 leaves Gemma running (watch memory)
 #   STOP_FLASH=1 also stops Flash for the trial (both models unloaded; Open WebUI stays up but has no models)
-#   BASELINE=mlx-26.11.2 (grade-diff compares with BASELINE and BASELINE-hard)
+#   BASELINE=mlx-26.12 (Flash on 26.12.2; grade-diff compares with BASELINE and BASELINE-hard)
 #   TRIAL_TESTS=bench runs llm-bench only (no grading); TRIAL_TESTS=vision runs only the vision tier (13 image
 #   tasks, VISION_RUNS=3 runs, no bench) and compares with VISION_BASELINE=gemma-vision; TRIAL_TESTS=chat runs only
 #   the 12-turn chat (CHAT_RUNS=3) against CHAT_BASELINE=mlx-26.12-chat; TRIAL_TESTS=full runs everything (bench,
@@ -46,7 +46,7 @@
 set -uo pipefail
 
 PORT="${TRIAL_PORT:-11236}"; CTX="${TRIAL_CTX:-131072}"; HARD_RUNS="${HARD_RUNS:-3}"
-MTP="${MTP:-1}"; KEEP="${KEEP:-0}"; STOP_GEMMA="${STOP_GEMMA:-1}"; STOP_FLASH="${STOP_FLASH:-0}"; BASELINE="${BASELINE:-mlx-26.11.2}"
+MTP="${MTP:-1}"; KEEP="${KEEP:-0}"; STOP_GEMMA="${STOP_GEMMA:-1}"; STOP_FLASH="${STOP_FLASH:-0}"; BASELINE="${BASELINE:-mlx-26.12}"
 TRIAL_DIR="${TRIAL_DIR:-$HOME/llm-trial}"; LOG_DIR="${TRIAL_LOG_DIR:-$HOME/Library/Logs/model-trial}"
 BIN="${TRIAL_BIN:-$HOME/bin}"
 SERVE_BIN="${SERVE_BIN:-$(brew --prefix 2>/dev/null)/opt/mlx-serve/bin/mlx-serve}"

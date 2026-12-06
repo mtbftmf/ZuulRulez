@@ -255,12 +255,17 @@ def reasoning(msg):
     return r
 
 
-def loop_check(text, min_len=40, repeats=3):
+def loop_check(text, min_len=40, repeats=4):
     """A thinking loop shows as the same passage over and over. Returns None or {"repeats", "text"}: the
     most-repeated line or sentence of at least min_len characters seen at least `repeats` times, or, failing
-    that, the reasoning's last 200 characters if they occur `repeats`+ times in its last 20,000."""
+    that, the reasoning's last 200 characters if they occur `repeats`+ times in its last 20,000. Code is left
+    out (fenced blocks and code-like lines): drafting a function repeats its lines without looping. Three
+    repeats flagged a re-quoted log line and a redrafted `raise` on Dec 6, so it takes four."""
     if not text:
         return None
+    text = re.sub(r"```.*?(?:```|\Z)", " ", text, flags=re.S)
+    text = "\n".join(l for l in text.splitlines()
+                     if not re.match(r"\s*(def |class |return\b|raise\b|if |elif |else:|for |while |import |from |\S+\s*[-+*/]?=[^=])", l))
     parts = [re.sub(r"\s+", " ", x).strip().lower() for x in re.split(r"(?<=[.!?])\s+|\n+", text)]
     counts = {}
     for x in parts:
@@ -272,7 +277,7 @@ def loop_check(text, min_len=40, repeats=3):
             return {"repeats": n, "text": top[:120]}
     tail = text[-20000:]
     probe = tail[-200:]
-    if len(probe) == 200 and tail.count(probe) >= repeats:
+    if len(probe) == 200 and probe.strip() and tail.count(probe) >= repeats:
         return {"repeats": tail.count(probe), "text": probe[:120]}
     return None
 
@@ -721,6 +726,11 @@ def cmd_grade(a):
     print(f"Saved {out_path}")
 
 
+def units(run):
+    """Graded units of one run: the run itself, or each turn of a chat (one missed turn of 12 is not 0/1)."""
+    return [u for u in (run.get("turns") or [run]) if u["verdict"] != "skip"]
+
+
 def tally(results):
     cats, secs = {}, []
     for r in results:
@@ -728,8 +738,9 @@ def tally(results):
         for run in r["runs"]:
             if run["verdict"] == "skip":
                 continue
-            c[0] += run["verdict"] == "pass"
-            c[1] += 1
+            us = units(run)
+            c[0] += sum(u["verdict"] == "pass" for u in us)
+            c[1] += len(us)
             secs.append(run["seconds"])
     return cats, secs
 
@@ -744,6 +755,8 @@ def print_summary(label, results):
     loops = sum(1 for u in runs if u.get("loop"))
     capped = sum(1 for u in runs if u.get("finish") == "length")
     extra = f"  |  loops {loops}, cap hits {capped}" if any("loop" in u for u in runs) else ""
+    if any(u.get("turns") for r in results for u in r["runs"]):
+        extra += "  (chat counted per turn)"
     print(f"{label}: {p}/{n} passed ({100 * p / n if n else 0:.0f}%)  |  {parts}  |  "
           f"total {sum(secs) / 60:.1f} min, median {med:.1f} s per task{extra}")
 
@@ -765,8 +778,8 @@ def cmd_grade_diff(a):
         if not o:
             continue
         def frac(x):
-            runs = [u for u in x["runs"] if u["verdict"] != "skip"]
-            return sum(u["verdict"] == "pass" for u in runs), len(runs)
+            us = [u for run in x["runs"] if run["verdict"] != "skip" for u in units(run)]
+            return sum(u["verdict"] == "pass" for u in us), len(us)
         pa, pb = frac(r), frac(o)
         if not pa[1] or not pb[1]:
             print(f"{r['id']:13} {r['title'][:26]:26} {'skipped on one side':>29}")

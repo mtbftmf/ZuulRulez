@@ -3,6 +3,25 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Loop check and 12-turn chat, first runs (effort high for Qwen4, medium for Flash, thinking on for all; chat
+  counted per turn, 3 runs x 12): Flash 33/36, no cap hits; Qwen4-35B-A3B MLX 4-bit on mlx-serve 26.12.2 27/36, 2
+  cap hits, no loops; Gemma 16/36, 6 cap hits, 10 loops (it re-quoted log lines 6-32 times in turns 1, 2, 8 and 12:
+  Gemma with thinking on over a long document is unreliable; in production only the Gemma-* personas think). All
+  nine Qwen4 misses are the clock: turn 5 (read 4:37 once, reasoned to the cap twice) and the two turns built on
+  it. The reasoning tails show overthinking, not a loop: pixel geometry for both hands, 4:37 against 4:38, once
+  7:24, every pass different. Alone the same clock is 3/3 in 1,100-1,500 tokens, so the cost comes from reading an
+  image after ~19K tokens of log; Flash misread it there once too (4:40). Same run (`TRIAL_TESTS=full`, Gemma
+  stopped, Flash loaded): decode 115.2 tok/s, prefill 6,011 tok/s at 7.8K, TTFT 119 ms, base 19/20 (Luhn, one run),
+  hard 31/36 (DST 3/3, Flash 0/3; ~116K lookup 1/3), vision 36/39 again; its two hard-tier loop flags (a log line
+  quoted 3 times, a `raise` line redrafted 3 times) were false alarms. Why: the loop gate before option B. Result:
+  the reported loop does not show on mlx-serve; the risk for a Qwen4-only stack is a turn that thinks to the
+  8192-token router cap and returns nothing after ~75 s, so option B needs a lower effort for image turns or a
+  higher cap.
+- llm-compare.py: a chat run is tallied per turn in summaries and grade-diff (a run with one missed image turn
+  scored 0/1 before); the loop flag needs 4 repeats, not 3, and ignores fenced code and code-like lines. model-trial.sh
+  `BASELINE` default is now `mlx-26.12` (it still compared with the 26.11 run). Why: the first chat and loop runs
+  above. Result: the two Qwen4 false flags no longer fire, Gemma's x6-x32 loops still do; stand-in chat 20/24 per
+  turn with loops flagged.
 - llm-compare.py grade: thinking-loop check and a long-chat tier. Every graded reply now saves its reasoning
   (`reasoning_content`, `reasoning` or inline `<think>`; last 1,500 characters and the length) and a `loop` flag:
   the same line or sentence of 40+ characters 3+ times, or the reasoning's last 200 characters 3+ times in its last
