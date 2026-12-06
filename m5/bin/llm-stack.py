@@ -12,6 +12,9 @@ Python 3 stdlib only.
   ~/bin/llm-stack.py status           # mode, agents, servers, router valves, personas
   ~/bin/llm-stack.py qwen4            # switch to Qwen4 (first run: moves the trial pack, clones personas)
   ~/bin/llm-stack.py classic          # switch back; Flash and Gemma packs are never touched
+  ~/bin/llm-stack.py pack 8bit        # which Qwen4 pack qwen4 mode serves: 8bit (ddalcu, 57 GB, default) or
+                                      # 4bit (unsloth, 33 GB); restarts Qwen4 if it is running. Same model ID,
+                                      # so router and personas need nothing
   add --dry-run to print what would change, --no-owui to switch the servers only
 
 What a switch does, in order:
@@ -48,10 +51,30 @@ HF = os.environ.get("HF_BIN") or shutil.which("hf") or shutil.which("huggingface
 
 FLASH, GEMMA, QWEN = f"com.{USER}.mlx-serve", f"com.{USER}.mlx-serve-gemma", f"com.{USER}.mlx-serve-qwen4"
 FLASH_ID, GEMMA_ID, QWEN_ID = "flash-next", "gemma-4-26b-a4b-it-qat", "qwen4-35b-a3b"
-QWEN_REPO = "unsloth/Qwen4-35B-A3B-MLX-4bit"
+# Qwen4 packs (Dec 6, same evals): 8bit beat 4bit on base 20/20 vs 19/20, hard 33/36 vs 31/36, 12-turn chat
+# 31/36 vs 27/36 and 110K code 8/9 vs 7/9, and decoded faster (135 vs 115 tok/s); ~11 GB more wired.
+PACKS = {"8bit": ("ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit", "Qwen4-35B-A3B-MLX-Serve-8bit"),
+         "4bit": ("unsloth/Qwen4-35B-A3B-MLX-4bit", "Qwen4-35B-A3B-MLX-4bit")}
+PACK_FILE = os.path.join(STATE, "pack")
 QWEN_LINK = os.path.join(HOME, ".mlx-serve", "models", QWEN_ID)
-QWEN_PACK = os.path.join(HOME, ".mlx-serve", "packs", "Qwen4-35B-A3B-MLX-4bit")
-TRIAL_PACK = os.path.join(HOME, "llm-trial", "Qwen4-35B-A3B-MLX-4bit")
+
+
+def pack_paths(name):
+    repo, folder = PACKS[name]
+    return repo, os.path.join(HOME, ".mlx-serve", "packs", folder), os.path.join(HOME, "llm-trial", folder)
+
+
+def chosen_pack():
+    """The pack the link points at, else the saved choice, else 8bit."""
+    real = os.path.realpath(QWEN_LINK) if os.path.islink(QWEN_LINK) else ""
+    for name, (_, folder) in PACKS.items():
+        if real.endswith("/" + folder):
+            return name
+    try:
+        name = open(PACK_FILE).read().strip()
+        return name if name in PACKS else "8bit"
+    except FileNotFoundError:
+        return "8bit"
 TEMPLATE = os.path.join(REPO, "m5", "launchd", "qwen4", "mlx-serve-qwen4.plist.template")
 QWEN_PLIST = os.path.join(AGENTS, f"{QWEN}.plist")
 URL = "http://127.0.0.1:11234"
@@ -204,26 +227,30 @@ def chat(mid, kwargs, max_tokens, timeout=180):
 
 # ---------------------------------------------------------------- Qwen4 pack and agent
 
-def ensure_pack():
-    if os.path.isdir(QWEN_LINK) and os.path.isfile(os.path.join(QWEN_LINK, "config.json")):
+def ensure_pack(name=None, relink=False):
+    name = name or chosen_pack()
+    repo, pack, trial = pack_paths(name)
+    if not relink and os.path.isdir(QWEN_LINK) and os.path.isfile(os.path.join(QWEN_LINK, "config.json")):
         say(f"  pack: {tilde(QWEN_LINK)} -> {tilde(os.path.realpath(QWEN_LINK))}")
         return
-    if not os.path.isfile(os.path.join(QWEN_PACK, "config.json")):
-        if os.path.isfile(os.path.join(TRIAL_PACK, "config.json")):
-            act(f"move {tilde(TRIAL_PACK)} -> {tilde(QWEN_PACK)} (no copy, same disk)",
-                lambda: (os.makedirs(os.path.dirname(QWEN_PACK), exist_ok=True), shutil.move(TRIAL_PACK, QWEN_PACK)))
+    if not os.path.isfile(os.path.join(pack, "config.json")):
+        if os.path.isfile(os.path.join(trial, "config.json")):
+            act(f"move {tilde(trial)} -> {tilde(pack)} (no copy, same disk)",
+                lambda: (os.makedirs(os.path.dirname(pack), exist_ok=True), shutil.move(trial, pack)))
         else:
             def dl():
-                os.makedirs(QWEN_PACK, exist_ok=True)
-                if subprocess.run([HF, "download", QWEN_REPO, "--local-dir", QWEN_PACK]).returncode != 0:
-                    die(f"download of {QWEN_REPO} failed; run it again (it resumes)")
-            act(f"download {QWEN_REPO} -> {tilde(QWEN_PACK)} (33 GB)", dl)
+                os.makedirs(pack, exist_ok=True)
+                if subprocess.run([HF, "download", repo, "--local-dir", pack]).returncode != 0:
+                    die(f"download of {repo} failed; run it again (it resumes)")
+            act(f"download {repo} -> {tilde(pack)}", dl)
     def link():
         os.makedirs(os.path.dirname(QWEN_LINK), exist_ok=True)
         if os.path.islink(QWEN_LINK):
             os.remove(QWEN_LINK)
-        os.symlink(QWEN_PACK, QWEN_LINK)
-    act(f"link {tilde(QWEN_LINK)} -> {tilde(QWEN_PACK)}", link)
+        os.symlink(pack, QWEN_LINK)
+        os.makedirs(STATE, exist_ok=True)
+        open(PACK_FILE, "w").write(name + "\n")
+    act(f"link {tilde(QWEN_LINK)} -> {tilde(pack)} ({name})", link)
 
 
 def ensure_plist():
@@ -496,6 +523,30 @@ def to_classic(args):
     say("✓ classic mode. Qwen4 again: ~/bin/llm-stack.py qwen4")
 
 
+def set_pack(args):
+    name = args.pack
+    if name not in PACKS:
+        die(f"pack must be one of: {', '.join(PACKS)}")
+    if chosen_pack() == name and os.path.isfile(os.path.join(QWEN_LINK, "config.json")):
+        say(f"  pack already {name}: {tilde(os.path.realpath(QWEN_LINK))}")
+        return
+    say(f"→ Qwen4 pack -> {name} ({PACKS[name][0]})")
+    ensure_pack(name, relink=True)
+    if read_mode() == "qwen4" and loaded(QWEN):
+        say("→ Restarting Qwen4 on the new pack")
+        stop_agent(QWEN)
+        start_agent(QWEN, QWEN_PLIST)
+        if not wait_model(URL, QWEN_ID, QWEN_WAIT):
+            die(f"Qwen4 did not come up on the {name} pack (log: ~/Library/Logs/mlx-serve-qwen4.log); "
+                f"go back with: llm-stack.py pack {'4bit' if name == '8bit' else '8bit'}")
+        if not DRY:
+            r, c = chat(QWEN_ID, {"enable_thinking": True, "reasoning_effort": "high"}, 1024)
+            say(f"  check: {'reasoning ✓' if r else 'NO REASONING'}; answer {c.strip()[:20]!r}")
+    else:
+        say("  Qwen4 is not running: the next 'llm-stack.py qwen4' serves this pack")
+    say(f"✓ pack {name}")
+
+
 def status(args):
     mode = read_mode()
     say(f"mode: {mode} ({tilde(MODE_FILE)})")
@@ -507,7 +558,7 @@ def status(args):
     for port in (11234, 11235):
         ids = served_ids(f"http://127.0.0.1:{port}")
         say(f"  :{port}: {', '.join(ids) if ids else 'nothing'}")
-    say(f"  Qwen4 pack: {tilde(os.path.realpath(QWEN_LINK)) if os.path.exists(QWEN_LINK) else 'not linked'}")
+    say(f"  Qwen4 pack: {chosen_pack()}, {tilde(os.path.realpath(QWEN_LINK)) if os.path.exists(QWEN_LINK) else 'not linked'}")
     token = os.environ.get("OWUI_TOKEN", "")
     if not token or args.no_owui:
         say("  (Open WebUI not checked: no OWUI_TOKEN)")
@@ -527,12 +578,15 @@ def status(args):
 def main():
     global DRY
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["status", "qwen4", "classic"])
+    ap.add_argument("mode", choices=["status", "qwen4", "classic", "pack"])
+    ap.add_argument("pack", nargs="?", default="", help="for 'pack': 8bit or 4bit")
     ap.add_argument("--dry-run", action="store_true", help="print what would change; change nothing")
     ap.add_argument("--no-owui", action="store_true", help="switch the servers only; leave Open WebUI as it is")
     a = ap.parse_args()
     DRY = a.dry_run
-    {"status": status, "qwen4": to_qwen4, "classic": to_classic}[a.mode](a)
+    if a.mode == "pack" and not a.pack:
+        die("usage: llm-stack.py pack 8bit|4bit")
+    {"status": status, "qwen4": to_qwen4, "classic": to_classic, "pack": set_pack}[a.mode](a)
 
 
 if __name__ == "__main__":

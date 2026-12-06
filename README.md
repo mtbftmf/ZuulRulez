@@ -131,7 +131,7 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 
 ## Single-model mode (Qwen4-35B-A3B)
 
-`~/bin/llm-stack.py qwen4` runs Qwen4-35B-A3B (`unsloth/Qwen4-35B-A3B-MLX-4bit`, 33 GB, mixed 4/8-bit) alone on `127.0.0.1:11234` in place of Flash and Gemma; `~/bin/llm-stack.py classic` switches back. Both are one command, safe to repeat, and change nothing with `--dry-run`. Flash and Gemma packs, plists and personas stay on disk and in Open WebUI, hidden, so classic comes back in about a minute.
+`~/bin/llm-stack.py qwen4` runs Qwen4-35B-A3B alone on `127.0.0.1:11234` in place of Flash and Gemma; `~/bin/llm-stack.py classic` switches back. Both are one command, safe to repeat, and change nothing with `--dry-run`. Flash and Gemma packs, plists and personas stay on disk and in Open WebUI, hidden, so classic comes back in about a minute.
 
 | | classic | qwen4 |
 | --- | --- | --- |
@@ -141,6 +141,7 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 | Task model (titles, tags) | Gemma | Qwen4 (thinking off: Open WebUI sends no kwargs) |
 | Personas shown | Flash-*, Gemma-* | Qwen4-* (cloned from Flash-*, effort medium -> high, IT-Deep stays xhigh) |
 
+- Pack: `~/bin/llm-stack.py pack 8bit` (default: `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit`, 57 GB, 8-bit everywhere with an 8-bit MTP head) or `pack 4bit` (`unsloth/Qwen4-35B-A3B-MLX-4bit`, 33 GB, experts 4/5-bit, the rest 8-bit). Both link as `~/.mlx-serve/models/qwen4-35b-a3b`, so the model ID, router and personas stay the same; a running Qwen4 restarts on the new pack. Dec 6, same evals, 8bit vs 4bit: decode 135 vs 115 tok/s, base 20/20 vs 19/20, hard 33/36 vs 31/36, 12-turn chat 31/36 vs 27/36, 110K code 8/9 vs 7/9, vision 35/39 vs 36/39; ~11 GB more wired.
 - The mode is in `~/.config/macllm-stack/mode`; `flash-up.sh` (also at login), `flash-down.sh`, `mlx-upgrade.sh`, `m5-health.sh` and `install.sh --launchd` follow it. The other mode's agents are `launchctl disable`d, so a reboot keeps the mode.
 - Open WebUI changes need `OWUI_TOKEN`: in the Open WebUI browser tab's console run `copy(localStorage.token)`, then in Terminal `export OWUI_TOKEN="$(pbpaste)" && pbcopy </dev/null`. `--no-owui` switches the servers only.
 - Saved classic values (router valves, task model) and the replaced router code live in `~/.config/macllm-stack/`.

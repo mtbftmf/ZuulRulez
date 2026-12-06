@@ -3,6 +3,19 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Qwen4 8-bit pack trial (ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit: 8-bit affine g64 everywhere, routers and vision
+  tower bf16, 8-bit MTP head; 57 GB on disk), mlx-serve 26.12.2, `TRIAL_TESTS=full`, effort high, the 4-bit Qwen4 live
+  beside it (wired 68.6 GB with both loaded), compared with the unsloth 4-bit runs: decode 134.6 vs 115.2 tok/s,
+  prefill 5,910 vs 6,011 tok/s at 7.8K; base 20/20 vs 19/20; hard 33/36 in 8.0 min vs 31/36 in 12.9 min
+  (multiplication 3/3 vs 1/3, ~116K lookup 2/3 vs 1/3 with one miss flagged as a loop re-quoting log lines 4 times,
+  CSV parser 1/3 vs 2/3); vision 35/39 vs 36/39 (counting 2/3); 12-turn chat 31/36 vs 27/36 (the clock passed in one
+  run); 110K long tier 8/9 vs 7/9 (the same refund rounding miss once). Why: a Reddit user runs the 8-bit build and
+  called the 4-bit one "too much behind", and the best Qwen4 hard score so far was DankAttn's W8 (33/36). Result:
+  8-bit is better or equal on every tier but vision (one miss) and faster; ~11 GB more wired is cheap on 128 GB.
+- llm-stack.py `pack 8bit|4bit`: chooses the Qwen4 pack (8bit is the default for new installs), moves it from
+  ~/llm-trial or downloads it into ~/.mlx-serve/packs, relinks ~/.mlx-serve/models/qwen4-35b-a3b and restarts a running
+  Qwen4 on it with a reasoning check; same model ID, so router and personas need nothing. `status` shows the pack.
+  Tested with the stand-ins (4bit -> 8bit -> 8bit again (no change) -> 4bit while running; 8bit while classic).
 - Switched to single-model mode on the M5 (12:21): `llm-stack.py qwen4` moved the kept pack, loaded
   com.$USER.mlx-serve-qwen4 (Qwen4 served in ~6 s), stopped and disabled Flash and Gemma, pushed Auto Router
   v1.5.0 -> v1.6.0 (old code and default valves saved in ~/.config/macllm-stack/), set the task model to Qwen4,
