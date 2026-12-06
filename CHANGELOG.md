@@ -3,6 +3,18 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- unsloth/Qwen4-35B-A3B-GGUF UD-Q8_K_XL (2 parts, BF16 mmproj; 61 GB with the three projectors) on Splash 1.7.7 with the
+  DFlash2 draft, the live 8-bit beside it (wired 84.2 GB), against the 8-bit MLX on mlx-serve: decode 120-129 vs 135
+  tok/s, TTFT 80 vs 134 ms, prefill 4,983 vs 5,910 tok/s; base 20/20 both; hard 31/36 in 6.3 min vs 33/36 in 8.0 (DST
+  2/3, multiplication 2/3, one ~116K cap hit, no loop); vision 36/39 vs 35/39; 12-turn chat 36/36 vs 31/36, the first
+  setup to read the clock deep in the chat 3/3 (others 0-1/3); 110K long tier 9/9 vs 8/9, refund rounding right in all
+  three runs. All 140 graded items: 132, against 127 for the live 8-bit MLX, 128 / 126 / 123 for 8-bit MLX on Splash with
+  3 / 2 / no loop passes, 124 for the uncensored Q8_0 and 120 for the unsloth MLX 4-bit. One run per setup, so a
+  5-item lead is a lead, not a finding.
+- model-trial.sh: mlx-serve takes a GGUF repo too (26.12.2 serves GGUF with its embedded llama.cpp engine, MTP from the
+  file's head or an mtp-*.gguf beside it; TRIAL_MLX_GGUF=1 adds its experimental --mlx-gguf), passing --mmproj only if
+  that mlx-serve's --help has it, and no --mtp (an MLX flag). Why: run UD-Q8_K_XL on the production engine before any
+  move to Splash. Result: syntax-checked; argument selection tested with stand-ins; not yet run on the M5.
 - Loop adapter trial (sliderforthewin/Looped-Qwen4-35B-A3B, mlx/default_t2 and default_t3: middle layers 12-27 run 2 or
   3 times a token; format mlx_serve_looped_qwen4_exp_v1), Splash 1.7.7, ddalcu 8-bit MLX + RadixArk DFlash2, effort
   high, all tiers, the live 8-bit Qwen4 beside it (wired 82-86 GB). No loop / 2 passes / 3 passes: decode 139 / 101 /

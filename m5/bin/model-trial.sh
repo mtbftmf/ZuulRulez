@@ -27,6 +27,8 @@
 #   SPLASH_DATA_DIR points at ~/llm-trial/splash-data. A GGUF repo works on Splash only: TRIAL_INCLUDE picks the files
 #   (space-separated globs, e.g. TRIAL_INCLUDE="*Q8_0* *mmproj*"), the trial serves the one GGUF target with
 #   --model-dir and its BF16/F16/F32 mmproj with --mmproj (without one, text only and the vision tier fails).
+#   mlx-serve also takes a GGUF repo: it serves the target with its llama.cpp engine (TRIAL_MLX_GGUF=1: its experimental
+#   MLX path), drafting with the GGUF's own MTP head or an mtp-*.gguf beside it if TRIAL_INCLUDE fetched one.
 #   TRIAL_LOOP_REPO=sliderforthewin/Looped-Qwen4-35B-A3B (Splash only) downloads TRIAL_LOOP_INCLUDE (default "mlx/*")
 #   and serves with --loop-adapter <the folder holding loop_adapter_mlx.json>; several such folders need
 #   TRIAL_LOOP_MATCH=<text in the wanted folder's path>. Labels get "-loop-<folder>" unless TRIAL_TAG is set. If Splash was not installed, the trial installs it and
@@ -175,7 +177,7 @@ GGUF=""; MMPROJ=""
 # Not targets: vision projectors (mmproj-*) and MTP draft heads shipped beside the model (mtp-*; Splash drafts with DFlash2)
 gguf_targets() { find "$DIR" -name '*.gguf' ! -iname '*mmproj*' ! -iname 'mtp-*' ! -iname '*-mtp.gguf' "$@"; }
 if [[ -n "$(gguf_targets -print -quit 2>/dev/null)" ]]; then
-  [[ "$ENGINE" == splash ]] || die "$REPO is a GGUF repo: only ENGINE=splash serves GGUF"
+  [[ "$ENGINE" == splash || "$ENGINE" == mlx-serve ]] || die "$REPO is a GGUF repo: only ENGINE=splash or mlx-serve serves GGUF"
   targets=$(gguf_targets | sed -E 's/-[0-9]{5}-of-[0-9]{5}\.gguf$/.gguf/' | sort -u)
   [[ $(wc -l <<<"$targets") -eq 1 ]] || die "several GGUF targets in $(tilde "$DIR"); pick one with TRIAL_INCLUDE (e.g. \"*Q8_0* *mmproj*\"):
 $(sed "s|$HOME|~|; s/^/  /" <<<"$targets")"
@@ -270,8 +272,14 @@ elif [[ "$STOP_GEMMA" == 1 ]] && curl -fsS -m 3 "$GEMMA_URL/v1/models" >/dev/nul
 fi
 
 if [[ "$ENGINE" == mlx-serve ]]; then
-  ARGS=(--model "$DIR" --host 127.0.0.1 --port "$PORT" --ctx-size "$CTX" --max-concurrent 1 --metrics)
-  if [[ -n "$DRAFT_DIR" ]]; then ARGS+=(--drafter "$DRAFT_DIR"); elif [[ "$MTP" == 1 ]]; then ARGS+=(--mtp); fi
+  ARGS=(--model "${GGUF:-$DIR}" --host 127.0.0.1 --port "$PORT" --ctx-size "$CTX" --max-concurrent 1 --metrics)
+  if [[ -n "$GGUF" ]]; then
+    # GGUF: mlx-serve's llama.cpp engine (--engine auto), MTP from the file's own head or an mtp-*.gguf beside it
+    # (--llama-mtp-drafts, on by default); TRIAL_MLX_GGUF=1 tries its experimental native MLX path instead
+    [[ "${TRIAL_MLX_GGUF:-0}" == 1 ]] && ARGS+=(--mlx-gguf)
+    if [[ -n "$MMPROJ" ]] && "$SERVE_BIN" --help 2>&1 | grep -q -- '--mmproj'; then ARGS+=(--mmproj "$MMPROJ")
+    elif [[ -n "$MMPROJ" ]]; then echo "  (this mlx-serve has no --mmproj; it may find $(basename "$MMPROJ") beside the model, or serve text only)"; fi
+  elif [[ -n "$DRAFT_DIR" ]]; then ARGS+=(--drafter "$DRAFT_DIR"); elif [[ "$MTP" == 1 ]]; then ARGS+=(--mtp); fi
 elif [[ "$ENGINE" == splash ]]; then
   # --model must look like a Hub ID (owner/repo) even with --model-dir; it is only the name the API reports
   ARGS=(serve --model "local/$NAME" --model-dir "${GGUF:-$DIR}" --draft-model "$DRAFT_DIR" --host 127.0.0.1 --port "$PORT"
