@@ -1,7 +1,7 @@
 """
 title: Auto Router (Gemma ⇄ Flash-Next)
 author: Pdl_Pwr
-version: 1.5.0
+version: 1.6.0
 description: One "Auto" model. Quick requests go to Gemma 4 26B-A4B, clearly complex ones to
              Qwen3.8-Flash-Next (medium effort). Both run in mlx-serve (Flash since v1.4.0,
              Gemma since v1.5.0).
@@ -14,8 +14,19 @@ description: One "Auto" model. Quick requests go to Gemma 4 26B-A4B, clearly com
              v1.4.0: Flash on its own server (STRONG_URL); effort sent as chat_template_kwargs.
              v1.4.1: prefixes work on messages with attachments.
              v1.5.0: Gemma moved from LM Studio to mlx-serve (FAST_URL).
+             v1.6.0: one model on both routes (llm-stack.py qwen4): efforts high/off, FAST_KWARGS,
+             route labels from valves.
 requirements: httpx
 """
+
+# v1.6.0 changes (Dec 6 2026)
+# - Single-model mode (m5/bin/llm-stack.py qwen4 sets these valves; classic restores them): both routes
+#   can point at one server and model. New valves, all with defaults that keep v1.5.0 behaviour:
+#   FAST_KWARGS (JSON chat_template_kwargs for the quick route and the classifier, e.g.
+#   {"enable_thinking": false}; empty = none sent, as before), FAST_LABEL / STRONG_LABEL (names in the
+#   status line, /route, errors and the Auto entry; default Gemma / Flash-Next).
+# - STRONG_EFFORT / DEEP_EFFORT accept low, medium, high, xhigh and off (was low, medium, xhigh; anything
+#   else fell back to medium). Qwen4-35B-A3B's template takes xhigh/high/low/off, not medium.
 
 # v1.5.0 changes (Nov 3 2026)
 # - Gemma moved from LM Studio to its own mlx-serve (127.0.0.1:11235). LMSTUDIO_URL is replaced by
@@ -123,9 +134,12 @@ class Pipe:
         STRONG_URL: str = Field(default="http://127.0.0.1:11234/v1", description="Flash-Next server base URL (empty = FAST_URL; GGUF rollback: http://localhost:1234/v1)")
         EFFORT_MODE: str = Field(default="kwargs", description="kwargs: send chat_template_kwargs (mlx-serve); marker: [effort:xhigh] in the system message (LM Studio GGUF)")
         STRONG_THINKING: bool = Field(default=True, description="kwargs mode: enable_thinking for Flash (mlx-serve defaults it off)")
-        STRONG_EFFORT: str = Field(default="medium", description="kwargs mode: reasoning_effort for Flash routes (low, medium, xhigh)")
+        STRONG_EFFORT: str = Field(default="medium", description="kwargs mode: reasoning_effort for Flash routes (low, medium, high, xhigh, off)")
         DEEP_EFFORT: str = Field(default="xhigh", description="kwargs mode: reasoning_effort for /deep, deep phrases and DEEP_SCORE")
         FAST_MODEL: str = Field(default="gemma-4-26b-a4b-it-qat", description="Quick model ID (as /v1/models lists it)")
+        FAST_KWARGS: str = Field(default="", description='JSON chat_template_kwargs for the quick route and classifier, e.g. {"enable_thinking": false} (empty = none sent)')
+        FAST_LABEL: str = Field(default="Gemma", description="Name of the quick route in the status line, /route and errors")
+        STRONG_LABEL: str = Field(default="Flash-Next", description="Name of the strong route")
         STRONG_MODEL: str = Field(default="flash-next", description="Heavy model ID")
         SCORE_THRESHOLD: int = Field(default=3, description="Score at or above this → Flash")
         LENGTH_THRESHOLD: int = Field(default=1800, description="Last message longer than this (chars) adds 2; 3x longer adds 2 more")
@@ -166,7 +180,18 @@ class Pipe:
         self.valves = self.Valves()
 
     def pipes(self):
-        return [{"id": "auto", "name": "Auto (Gemma ⇄ Flash)"}]
+        if self.valves.FAST_MODEL == self.valves.STRONG_MODEL:          # one model on both routes
+            return [{"id": "auto", "name": f"Auto ({self.valves.STRONG_LABEL or self.valves.STRONG_MODEL})"}]
+        fast = self.valves.FAST_LABEL or "Gemma"
+        strong = "Flash" if self.valves.STRONG_LABEL in ("", "Flash-Next") else self.valves.STRONG_LABEL
+        return [{"id": "auto", "name": f"Auto ({fast} ⇄ {strong})"}]
+
+    def _fast_kwargs(self) -> dict:
+        try:
+            k = json.loads(self.valves.FAST_KWARGS) if (self.valves.FAST_KWARGS or "").strip() else {}
+        except json.JSONDecodeError:
+            return {}
+        return k if isinstance(k, dict) else {}
 
     # ---------- helpers ----------
     @staticmethod
@@ -219,7 +244,8 @@ class Pipe:
             async with httpx.AsyncClient(timeout=15) as c:
                 r = await c.post(f"{self.valves.FAST_URL.rstrip('/')}/chat/completions",
                                  json={"model": self.valves.FAST_MODEL, "temperature": 0, "max_tokens": 8,
-                                       "messages": [{"role": "user", "content": prompt}]})
+                                       "messages": [{"role": "user", "content": prompt}],
+                                       **({"chat_template_kwargs": self._fast_kwargs()} if self._fast_kwargs() else {})})
                 if r.status_code != 200:
                     return None
                 out = str(((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or "").upper()
@@ -271,10 +297,11 @@ class Pipe:
         est = self._estimate_tokens(messages)
         if est <= limit:
             return False, reason
+        who = self.valves.FAST_LABEL or "Gemma"
         if not must_fast:
-            return True, f"conversation ~{est:,} tokens, over Gemma's {ctx:,} context (was: {reason})"
+            return True, f"conversation ~{est:,} tokens, over {who}'s {ctx:,} context (was: {reason})"
         dropped = self._trim_to_fit(messages, limit)
-        note = f"; dropped the {dropped} oldest message(s) to fit Gemma's {ctx:,} context" if dropped else ""
+        note = f"; dropped the {dropped} oldest message(s) to fit {who}'s {ctx:,} context" if dropped else ""
         left = self._estimate_tokens(messages)
         if left > limit:
             note += f"; still ~{left:,} tokens, may not fit"
@@ -380,7 +407,7 @@ class Pipe:
     def _effort(self, deep: bool) -> str:
         e = (self.valves.DEEP_EFFORT if deep else self.valves.STRONG_EFFORT) or ""
         e = e.strip().lower()
-        return e if e in ("low", "medium", "xhigh") else ("xhigh" if deep else "medium")
+        return e if e in ("low", "medium", "high", "xhigh", "off") else ("xhigh" if deep else "medium")
 
     def _base_url(self, use_strong: bool) -> str:
         if use_strong and (self.valves.STRONG_URL or "").strip():
@@ -389,10 +416,11 @@ class Pipe:
 
     def _label(self, use_strong: bool, deep: bool) -> str:
         if not use_strong:
-            return "Gemma"
+            return self.valves.FAST_LABEL or "Gemma"
+        name = self.valves.STRONG_LABEL or "Flash-Next"
         if self._kwargs_mode():
-            return f"Flash-Next ({self._effort(deep)})" if self.valves.STRONG_THINKING else "Flash-Next (no thinking)"
-        return "Flash-Next (xhigh)" if deep else "Flash-Next"
+            return f"{name} ({self._effort(deep)})" if self.valves.STRONG_THINKING else f"{name} (no thinking)"
+        return f"{name} (xhigh)" if deep else name
 
     def _hint(self, use_strong: bool) -> str:
         url = self._base_url(use_strong)
@@ -400,7 +428,7 @@ class Pipe:
         if base.endswith(":1234"):
             return "(Is it loaded in LM Studio? `lms ps`)"
         port = base.rsplit(":", 1)[-1]
-        who = "Flash" if use_strong else "Gemma"
+        who = (self.valves.STRONG_LABEL or "Flash") if use_strong else (self.valves.FAST_LABEL or "Gemma")
         return f"(Is {who}'s server up? `curl {base}/health`; log: ~/.mlx-serve/logs/mlx-serve-{port}.log)"
 
     def _cap(self, use_strong: bool, deep: bool, body: dict):
@@ -447,6 +475,8 @@ class Pipe:
         if use_strong and self._kwargs_mode():
             payload["chat_template_kwargs"] = {"enable_thinking": bool(self.valves.STRONG_THINKING),
                                                "reasoning_effort": self._effort(deep)}
+        elif not use_strong and self._fast_kwargs():
+            payload["chat_template_kwargs"] = self._fast_kwargs()
         url = f"{self._base_url(use_strong)}/chat/completions"
         hint = self._hint(use_strong)
 

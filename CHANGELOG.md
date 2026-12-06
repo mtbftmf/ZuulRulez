@@ -3,6 +3,25 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Single-model mode, step 2 of the plan: `m5/bin/llm-stack.py qwen4 | classic | status` switches the whole stack both
+  ways. qwen4: Qwen4-35B-A3B (unsloth MLX 4-bit) alone on :11234 from a new agent `com.$USER.mlx-serve-qwen4`
+  (`m5/launchd/qwen4/mlx-serve-qwen4.plist.template`: 196K context, MTP, 2 concurrent, metrics); the pack is moved
+  from ~/llm-trial (or downloaded) to ~/.mlx-serve/packs and linked as qwen4-35b-a3b; Flash and Gemma agents are
+  stopped (waits for their processes to exit) and `launchctl disable`d so a reboot keeps the mode. Open WebUI, via
+  its API and checked before any server is touched: router code pushed if older, valves set (both routes on
+  Qwen4; quick route `{"enable_thinking": false}`; strong high with cap 16384, deep xhigh 32768; context guard off),
+  task model Qwen4, Qwen4-* personas cloned from the Flash-* ones (effort medium -> high, xhigh kept) and shown
+  while Flash-* and Gemma-* are hidden; classic values saved in ~/.config/macllm-stack/ and restored by classic.
+  Ends with a check that a quick request does not reason and a strong one does. If Qwen4 does not come up,
+  classic is restored. Auto Router v1.6.0: efforts high and off accepted (Qwen4's template has no medium; v1.5.0
+  turned "high" into medium), `FAST_KWARGS` for the quick route and classifier, `FAST_LABEL` / `STRONG_LABEL`;
+  defaults keep v1.5.0 behaviour and the classic Auto name. flash-up.sh, flash-down.sh, mlx-upgrade.sh, m5-health.sh
+  and install.sh --launchd read the mode from ~/.config/macllm-stack/mode. Why: Qwen4 matched Flash on hard and
+  110K-token code tasks, beat Gemma on images and showed no loops; one ~45 GB model in place of ~88-102 GB.
+  Result: tested against stand-ins for launchctl (spawning fake servers from the plists), mlx-serve and Open WebUI:
+  dry run, classic -> qwen4 -> qwen4 again (no changes) -> classic restored valves, task model and personas
+  exactly; flash-up and flash-down in qwen4 mode; a Qwen4 that never answers restores classic and leaves Open WebUI
+  untouched; router v1.6.0 sends the right kwargs and caps per route. Not yet run on the M5.
 - Long tier with long-write, 3 tasks x 3 at 110K tokens in (settle / bug / write): Flash 3/3, 3/3, 2/3 (~89 tok/s
   while writing); Qwen4-35B-A3B MLX 4-bit on mlx-serve 26.12.2 with MTP 3/3, 3/3, 1/3 (~100 tok/s); on mlx-serve
   with `--drafter` RadixArk/Qwen4-35B-A3B-Dflash2 3/3, 3/3, 2/3 (~100 tok/s), but the log says `qwen4_exp: the

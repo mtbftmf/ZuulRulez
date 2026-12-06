@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# flash-up.sh — bring up both model servers, warm them, then start Open WebUI.
-#   Flash-Next (workhorse): mlx-serve, LaunchAgent com.$USER.mlx-serve, 127.0.0.1:11234
-#   Gemma 4 (router, vision, task model): mlx-serve, LaunchAgent com.$USER.mlx-serve-gemma, 127.0.0.1:11235
+# flash-up.sh — bring up the model server(s) of the current stack mode, warm them, then start Open WebUI.
+#   classic (default):
+#     Flash-Next (workhorse): mlx-serve, LaunchAgent com.$USER.mlx-serve, 127.0.0.1:11234
+#     Gemma 4 (router, vision, task model): mlx-serve, LaunchAgent com.$USER.mlx-serve-gemma, 127.0.0.1:11235
+#   qwen4 (~/.config/macllm-stack/mode, set by llm-stack.py):
+#     Qwen4-35B-A3B alone: mlx-serve, LaunchAgent com.$USER.mlx-serve-qwen4, 127.0.0.1:11234
 # Both agents have RunAtLoad and KeepAlive; this script (re)loads them if needed, waits until each
 # serves its model, warms it, and checks the result. Overrides go in ~/.config/macllm.env.
 # Run: ~/bin/flash-up.sh   (prompts for your password once, for launchctl)
@@ -22,6 +25,11 @@ GEMMA_LABEL="${GEMMA_LABEL:-com.$USER.mlx-serve-gemma}"
 GEMMA_PLIST="${GEMMA_PLIST:-$HOME/Library/LaunchAgents/$GEMMA_LABEL.plist}"
 GEMMA_URL="${GEMMA_URL:-http://127.0.0.1:11235}"
 GEMMA_WAIT="${GEMMA_WAIT:-120}" # seconds to wait for Gemma to load
+QWEN_LABEL="${QWEN_LABEL:-com.$USER.mlx-serve-qwen4}"
+QWEN_PLIST="${QWEN_PLIST:-$HOME/Library/LaunchAgents/$QWEN_LABEL.plist}"
+QWEN_ID="${QWEN_ID:-qwen4-35b-a3b}"
+QWEN_WAIT="${QWEN_WAIT:-240}"
+STACK_MODE="$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null || true)"; STACK_MODE="${STACK_MODE:-classic}"
 
 # Open WebUI launchd daemon. Set OWUI_LABEL="" to skip starting it.
 OWUI_LABEL="${OWUI_LABEL-com.openwebui.serve}"
@@ -68,6 +76,13 @@ warm() {
   fi
 }
 
+if [[ "$STACK_MODE" == qwen4 ]]; then
+  echo "→ Qwen4: mlx-serve ($QWEN_LABEL), stack mode qwen4"
+  [[ -f "$QWEN_PLIST" ]] || die "$QWEN_PLIST missing (run ~/bin/llm-stack.py qwen4)"
+  start_agent "$QWEN_LABEL" "$QWEN_PLIST" "$MLX_URL"
+  wait_model "$MLX_URL" "$QWEN_ID" "$QWEN_WAIT"
+  warm "$MLX_URL" "$QWEN_ID"
+else
 echo "→ Gemma: mlx-serve ($GEMMA_LABEL)"
 start_agent "$GEMMA_LABEL" "$GEMMA_PLIST" "$GEMMA_URL"
 echo "→ Flash: mlx-serve ($MLX_LABEL)"
@@ -77,6 +92,7 @@ wait_model "$GEMMA_URL" "$GEMMA_ID" "$GEMMA_WAIT"
 warm "$GEMMA_URL" "$GEMMA_ID"
 wait_model "$MLX_URL" "$FLASH_ID" "$MLX_WAIT"
 warm "$MLX_URL" "$FLASH_ID"
+fi
 
 # Start Open WebUI after the models are up, so it sees them on first model refresh.
 if [[ -n "$OWUI_LABEL" ]]; then
@@ -94,6 +110,17 @@ if [[ -n "$OWUI_LABEL" ]]; then
     printf "."; sleep 2
   done
   if [[ $ready == 1 ]]; then echo " ✓"; else echo " not responding after 2 min (check OWUI_URL / port in plist)"; fi
+fi
+
+if [[ "$STACK_MODE" == qwen4 ]]; then
+  echo "→ Verifying Qwen4 is served"
+  qwen_ids="$(curl -fsS "$MLX_URL/v1/models" 2>/dev/null || true)"
+  grep -q "\"$QWEN_ID\"" <<<"$qwen_ids" || die "$QWEN_ID is not being served at $MLX_URL"
+  echo "  ok"
+  echo "→ API model IDs ($MLX_URL):"; grep -o '"id": *"[^"]*"' <<<"$qwen_ids" | sed 's/^/    /' || true
+  top -l 1 -s 0 | grep PhysMem || true
+  echo "$(date '+%F %T') flash-up done (qwen4)"
+  exit 0
 fi
 
 echo "→ Verifying both models are served"

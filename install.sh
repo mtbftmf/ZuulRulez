@@ -37,6 +37,9 @@ if (( LAUNCHD )); then
   for tpl in "$REPO"/m5/launchd/*.plist.template; do
     name="${${tpl:t}%.plist.template}"
     label="com.$USER.$name"
+    if [[ "$name" == (mlx-serve|mlx-serve-gemma) && "$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null)" == qwen4 ]]; then
+      print "skip    $label (stack mode qwen4; llm-stack.py classic loads it)"; continue
+    fi
     plist="$HOME/Library/LaunchAgents/$label.plist"
     tmp=$(mktemp)
     sed -e "s|__USER__|$USER|g" -e "s|__HOME__|$HOME|g" "$tpl" > "$tmp"

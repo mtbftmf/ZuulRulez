@@ -1,0 +1,539 @@
+#!/usr/bin/env python3
+"""
+llm-stack.py — switch the M5 LLM stack between two modes, both ways, with one command.
+Python 3 stdlib only.
+
+  classic  Flash-Next on :11234 (com.$USER.mlx-serve) and Gemma 4 on :11235 (com.$USER.mlx-serve-gemma),
+           Flash-* and Gemma-* personas, Auto Router Gemma ⇄ Flash.
+  qwen4    Qwen4-35B-A3B alone on :11234 (com.$USER.mlx-serve-qwen4, 196K context, MTP), Qwen4-* personas,
+           Auto Router with both routes on Qwen4 (quick route thinking off, strong high, deep xhigh).
+
+  export OWUI_TOKEN=...               # Open WebUI session token or API key (README: Open WebUI token)
+  ~/bin/llm-stack.py status           # mode, agents, servers, router valves, personas
+  ~/bin/llm-stack.py qwen4            # switch to Qwen4 (first run: moves the trial pack, clones personas)
+  ~/bin/llm-stack.py classic          # switch back; Flash and Gemma packs are never touched
+  add --dry-run to print what would change, --no-owui to switch the servers only
+
+What a switch does, in order:
+  1. Checks Open WebUI (token, Auto Router function) before touching any server.
+  2. qwen4, first time: links the pack as ~/.mlx-serve/models/qwen4-35b-a3b. The pack is moved from
+     ~/llm-trial (model-trial.sh KEEP=1) if it is there, else downloaded with hf (33 GB) into ~/.mlx-serve/packs.
+     Renders m5/launchd/qwen4/mlx-serve-qwen4.plist.template into ~/Library/LaunchAgents.
+  3. Stops the other mode's agents (bootout, waits for the old processes to exit) and launchctl-disables
+     them, so a login or reboot starts only this mode's agents; enables and loads this mode's agents and
+     waits for the model. flash-up.sh, flash-down.sh, mlx-upgrade.sh and m5-health.sh read the mode from
+     ~/.config/macllm-stack/mode. If Qwen4 does not come up, classic is restored.
+  4. Open WebUI: pushes the repo's Auto Router if it is newer than the installed one; sets the router valves
+     and the task model (titles, tags), saving the classic values first in ~/.config/macllm-stack/; creates the
+     Qwen4-* personas from the Flash-* ones (effort medium -> high; xhigh kept) and shows only this mode's
+     personas. classic restores the saved values and the Flash-*/Gemma-* personas.
+  5. qwen4: checks that a quick request does not think and a strong one does.
+
+Env: OWUI_URL (http://localhost:8080), OWUI_TOKEN, ROUTER_FUNCTION_ID (default: the pipe named "Auto Router"),
+QWEN4_WAIT (240 s). Backups and state: ~/.config/macllm-stack/.
+"""
+import argparse, getpass, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request
+
+HOME = os.path.expanduser("~")
+USER = getpass.getuser()
+UID = os.getuid()
+DOM = f"gui/{UID}"
+REPO = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
+STATE = os.path.join(HOME, ".config", "macllm-stack")
+MODE_FILE = os.path.join(STATE, "mode")
+AGENTS = os.path.join(HOME, "Library", "LaunchAgents")
+LAUNCHCTL = os.environ.get("LLM_STACK_LAUNCHCTL", "launchctl")
+FLASH_UP = os.environ.get("LLM_STACK_FLASH_UP", os.path.join(HOME, "bin", "flash-up.sh"))
+HF = os.environ.get("HF_BIN") or shutil.which("hf") or shutil.which("huggingface-cli") or "hf"
+
+FLASH, GEMMA, QWEN = f"com.{USER}.mlx-serve", f"com.{USER}.mlx-serve-gemma", f"com.{USER}.mlx-serve-qwen4"
+FLASH_ID, GEMMA_ID, QWEN_ID = "flash-next", "gemma-4-26b-a4b-it-qat", "qwen4-35b-a3b"
+QWEN_REPO = "unsloth/Qwen4-35B-A3B-MLX-4bit"
+QWEN_LINK = os.path.join(HOME, ".mlx-serve", "models", QWEN_ID)
+QWEN_PACK = os.path.join(HOME, ".mlx-serve", "packs", "Qwen4-35B-A3B-MLX-4bit")
+TRIAL_PACK = os.path.join(HOME, "llm-trial", "Qwen4-35B-A3B-MLX-4bit")
+TEMPLATE = os.path.join(REPO, "m5", "launchd", "qwen4", "mlx-serve-qwen4.plist.template")
+QWEN_PLIST = os.path.join(AGENTS, f"{QWEN}.plist")
+URL = "http://127.0.0.1:11234"
+OWUI_URL = os.environ.get("OWUI_URL", "http://localhost:8080").rstrip("/")
+QWEN_WAIT = int(os.environ.get("QWEN4_WAIT", "240"))
+
+QWEN_VALVES = {
+    "FAST_URL": "http://127.0.0.1:11234/v1", "STRONG_URL": "http://127.0.0.1:11234/v1",
+    "FAST_MODEL": QWEN_ID, "STRONG_MODEL": QWEN_ID,
+    "FAST_KWARGS": '{"enable_thinking": false}', "FAST_LABEL": "Qwen4 quick", "STRONG_LABEL": "Qwen4",
+    "STRONG_THINKING": True, "STRONG_EFFORT": "high", "DEEP_EFFORT": "xhigh",
+    "FAST_PARAMS": '{"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0}',
+    "STRONG_MAX_TOKENS": 16384, "DEEP_MAX_TOKENS": 32768, "FAST_CTX": 0,
+}
+DRY = False
+
+
+def say(msg):
+    print(msg, flush=True)
+
+
+def die(msg):
+    sys.exit(f"error: {msg}")
+
+
+def tilde(p):
+    return p.replace(HOME, "~", 1) if p.startswith(HOME) else p
+
+
+def act(desc, fn=None, *args):
+    """Do a change, or only print it with --dry-run."""
+    if DRY:
+        say(f"  would: {desc}")
+        return None
+    say(f"  {desc}")
+    return fn(*args) if fn else None
+
+
+# ---------------------------------------------------------------- mode file
+
+def read_mode():
+    try:
+        return open(MODE_FILE).read().strip() or "classic"
+    except FileNotFoundError:
+        return "classic"
+
+
+def write_mode(mode):
+    def w():
+        os.makedirs(STATE, exist_ok=True)
+        with open(MODE_FILE, "w") as f:
+            f.write(mode + "\n")
+    act(f"mode file -> {mode} ({tilde(MODE_FILE)})", w)
+
+
+# ---------------------------------------------------------------- launchd
+
+def lctl(*args, check=False):
+    p = subprocess.run([LAUNCHCTL, *args], capture_output=True, text=True)
+    if check and p.returncode != 0:
+        die(f"launchctl {' '.join(args)} failed: {(p.stderr or p.stdout).strip()[:200]}")
+    return p
+
+
+def loaded(label):
+    return lctl("print", f"{DOM}/{label}").returncode == 0
+
+
+def agent_pid(label):
+    m = re.search(r"^\s*pid = (\d+)", lctl("print", f"{DOM}/{label}").stdout, re.M)
+    return int(m.group(1)) if m else None
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def stop_agent(label, wait=90):
+    if not loaded(label):
+        say(f"  {label}: not loaded")
+        return
+    pid = agent_pid(label)
+
+    def stop():
+        lctl("bootout", f"{DOM}/{label}")
+        t0 = time.time()
+        while time.time() - t0 < wait and (loaded(label) or (pid and alive(pid))):
+            time.sleep(0.5)
+        if loaded(label) or (pid and alive(pid)):
+            die(f"{label} (pid {pid}) still running after {wait}s; nothing else was changed")
+    act(f"stop {label} (pid {pid or 'none'})", stop)
+
+
+def set_enabled(label, on):
+    act(f"launchctl {'enable' if on else 'disable'} {label}", lctl, "enable" if on else "disable", f"{DOM}/{label}")
+
+
+def start_agent(label, plist):
+    if loaded(label):
+        say(f"  {label}: already loaded")
+        return
+    act(f"load {label}", lctl, "bootstrap", DOM, plist)
+
+
+def get_json(url, timeout=5):
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return json.load(r)
+
+
+def served_ids(url):
+    try:
+        return [m.get("id") for m in get_json(f"{url}/v1/models").get("data", [])]
+    except Exception:
+        return []
+
+
+def wait_model(url, mid, secs):
+    if DRY:
+        say(f"  would: wait for {mid} at {url}")
+        return True
+    sys.stdout.write(f"  waiting for {mid} at {url} ")
+    t0 = time.time()
+    while time.time() - t0 < secs:
+        if mid in served_ids(url):
+            say("✓")
+            return True
+        sys.stdout.write(".")
+        sys.stdout.flush()
+        time.sleep(3)
+    say("")
+    return False
+
+
+def chat(mid, kwargs, max_tokens, timeout=180):
+    body = {"model": mid, "max_tokens": max_tokens, "messages": [{"role": "user", "content": "What is 17 + 25? Answer with the number."}]}
+    if kwargs is not None:
+        body["chat_template_kwargs"] = kwargs
+    req = urllib.request.Request(f"{URL}/v1/chat/completions", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        m = (json.load(r).get("choices") or [{}])[0].get("message") or {}
+    return m.get("reasoning_content") or m.get("reasoning") or "", m.get("content") or ""
+
+
+# ---------------------------------------------------------------- Qwen4 pack and agent
+
+def ensure_pack():
+    if os.path.isdir(QWEN_LINK) and os.path.isfile(os.path.join(QWEN_LINK, "config.json")):
+        say(f"  pack: {tilde(QWEN_LINK)} -> {tilde(os.path.realpath(QWEN_LINK))}")
+        return
+    if not os.path.isfile(os.path.join(QWEN_PACK, "config.json")):
+        if os.path.isfile(os.path.join(TRIAL_PACK, "config.json")):
+            act(f"move {tilde(TRIAL_PACK)} -> {tilde(QWEN_PACK)} (no copy, same disk)",
+                lambda: (os.makedirs(os.path.dirname(QWEN_PACK), exist_ok=True), shutil.move(TRIAL_PACK, QWEN_PACK)))
+        else:
+            def dl():
+                os.makedirs(QWEN_PACK, exist_ok=True)
+                if subprocess.run([HF, "download", QWEN_REPO, "--local-dir", QWEN_PACK]).returncode != 0:
+                    die(f"download of {QWEN_REPO} failed; run it again (it resumes)")
+            act(f"download {QWEN_REPO} -> {tilde(QWEN_PACK)} (33 GB)", dl)
+    def link():
+        os.makedirs(os.path.dirname(QWEN_LINK), exist_ok=True)
+        if os.path.islink(QWEN_LINK):
+            os.remove(QWEN_LINK)
+        os.symlink(QWEN_PACK, QWEN_LINK)
+    act(f"link {tilde(QWEN_LINK)} -> {tilde(QWEN_PACK)}", link)
+
+
+def ensure_plist():
+    if not os.path.isfile(TEMPLATE):
+        die(f"template missing: {TEMPLATE}")
+    text = open(TEMPLATE).read().replace("__USER__", USER).replace("__HOME__", HOME)
+    if os.path.isfile(QWEN_PLIST) and open(QWEN_PLIST).read() == text:
+        say(f"  plist: {tilde(QWEN_PLIST)} (unchanged)")
+        return
+    def write():
+        os.makedirs(AGENTS, exist_ok=True)
+        if os.path.isfile(QWEN_PLIST):
+            shutil.copy(QWEN_PLIST, QWEN_PLIST + time.strftime(".bak-%Y%m%d-%H%M%S"))
+            if loaded(QWEN):
+                lctl("bootout", f"{DOM}/{QWEN}")
+        with open(QWEN_PLIST, "w") as f:
+            f.write(text)
+    act(f"write {tilde(QWEN_PLIST)}", write)
+
+
+# ---------------------------------------------------------------- Open WebUI
+
+class OWUI:
+    def __init__(self, token):
+        self.token = token
+        self.fid = None
+
+    def api(self, method, path, body=None, write=False):
+        if write and DRY:
+            say(f"  would: {method} {path}")
+            return None
+        req = urllib.request.Request(OWUI_URL + path, method=method,
+                                     data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            raw = r.read()
+        return json.loads(raw) if raw.strip() else None
+
+    def preflight(self):
+        try:
+            self.models()
+        except urllib.error.HTTPError as e:
+            die(f"Open WebUI rejected the token (HTTP {e.code}); get a fresh one (README: Open WebUI token)")
+        except urllib.error.URLError as e:
+            die(f"cannot reach Open WebUI at {OWUI_URL}: {e.reason}")
+        fid = os.environ.get("ROUTER_FUNCTION_ID")
+        if not fid:
+            fns = self.api("GET", "/api/v1/functions/") or []
+            fns = fns if isinstance(fns, list) else (fns.get("items") or fns.get("data") or [])
+            hits = [f for f in fns if "auto router" in (f.get("name") or "").lower()]
+            if len(hits) != 1:
+                die(f"found {len(hits)} functions named 'Auto Router'; set ROUTER_FUNCTION_ID to its ID (Admin -> Functions)")
+            fid = hits[0]["id"]
+        self.fid = fid
+        say(f"  Open WebUI ok, router function '{fid}'")
+
+    def models(self):
+        resp = self.api("GET", "/api/v1/models/list")
+        return resp if isinstance(resp, list) else (resp.get("items") or resp.get("data") or [])
+
+    # router code
+    def push_router(self):
+        f = self.api("GET", f"/api/v1/functions/id/{self.fid}")
+        repo_code = open(os.path.join(REPO, "m5", "openwebui", "auto_router.py")).read()
+        ver = lambda c: tuple(int(x) for x in (re.search(r"^version:\s*([\d.]+)", c or "", re.M) or re.search(r"(0)", "0")).group(1).split("."))
+        have, want = ver(f.get("content")), ver(repo_code)
+        if have >= want:
+            say(f"  router code: v{'.'.join(map(str, have))} installed (repo v{'.'.join(map(str, want))})")
+            return
+        bak = os.path.join(STATE, f"auto_router-v{'.'.join(map(str, have))}-{time.strftime('%Y%m%d-%H%M%S')}.py")
+        if not DRY:
+            os.makedirs(STATE, exist_ok=True)
+            open(bak, "w").write(f.get("content") or "")
+        body = {"id": self.fid, "name": f.get("name"), "meta": f.get("meta") or {}, "content": repo_code}
+        self.api("POST", f"/api/v1/functions/id/{self.fid}/update", body, write=True)
+        say(f"  router code: v{'.'.join(map(str, have))} -> v{'.'.join(map(str, want))} (old code {'would be ' if DRY else ''}saved: {tilde(bak)})")
+
+    # valves
+    def valves(self):
+        return self.api("GET", f"/api/v1/functions/id/{self.fid}/valves") or {}
+
+    def set_valves(self, mode):
+        cur = self.valves()
+        bak = os.path.join(STATE, "router-valves-classic.json")
+        if mode == "qwen4":
+            if cur.get("FAST_MODEL") != QWEN_ID or not os.path.isfile(bak):
+                saved = {k: cur.get(k) for k in QWEN_VALVES}
+                if cur.get("FAST_MODEL") == QWEN_ID:
+                    saved = {k: None for k in QWEN_VALVES}   # already qwen4 and no backup: restore = defaults
+                if not DRY:
+                    os.makedirs(STATE, exist_ok=True)
+                    json.dump(saved, open(bak, "w"), indent=1)
+                say(f"  {'would save' if DRY else 'saved'} classic router valves: {tilde(bak)}")
+            new = dict(cur, **QWEN_VALVES)
+        else:
+            if not os.path.isfile(bak):
+                say("  no saved classic router valves: valves left as they are (defaults are classic)")
+                return
+            new = dict(cur)
+            for k, v in json.load(open(bak)).items():
+                if v is None:
+                    new.pop(k, None)
+                else:
+                    new[k] = v
+        changed = {k: new.get(k) for k in set(new) | set(cur) if new.get(k) != cur.get(k)}
+        if not changed:
+            say("  router valves: already set")
+            return
+        self.api("POST", f"/api/v1/functions/id/{self.fid}/valves/update", new, write=True)
+        say("  router valves: " + ", ".join(f"{k}={'(default)' if v is None else repr(v)}" for k, v in sorted(changed.items())))
+
+    # task model (titles, tags, follow-ups)
+    def set_task_model(self, mode):
+        try:
+            cfg = self.api("GET", "/api/v1/tasks/config") or {}
+        except urllib.error.HTTPError as e:
+            say(f"  task model: not readable (HTTP {e.code}); set it by hand: Admin -> Settings -> Interface -> Task Model")
+            return
+        keys = ("TASK_MODEL", "TASK_MODEL_EXTERNAL")
+        bak = os.path.join(STATE, "task-model-classic.json")
+        if mode == "qwen4":
+            if any(cfg.get(k) and cfg.get(k) != QWEN_ID for k in keys) or not os.path.isfile(bak):
+                if not DRY:
+                    os.makedirs(STATE, exist_ok=True)
+                    json.dump({k: cfg.get(k) for k in keys}, open(bak, "w"))
+            new = dict(cfg, **{k: QWEN_ID for k in keys})
+        else:
+            if not os.path.isfile(bak):
+                say("  task model: nothing saved to restore")
+                return
+            new = dict(cfg, **json.load(open(bak)))
+        if all(new.get(k) == cfg.get(k) for k in keys):
+            say(f"  task model: already {cfg.get('TASK_MODEL_EXTERNAL') or cfg.get('TASK_MODEL') or '(current chat model)'}")
+            return
+        self.api("POST", "/api/v1/tasks/config/update", new, write=True)
+        say(f"  task model: {cfg.get('TASK_MODEL_EXTERNAL')!r} -> {new.get('TASK_MODEL_EXTERNAL')!r}")
+
+    # personas
+    @staticmethod
+    def clone_id(mid):
+        return re.sub(r"-flash$", "", mid) + "-qwen4"
+
+    @staticmethod
+    def high_effort(params):
+        p = json.loads(json.dumps(params or {}))
+        cp = p.get("custom_params")
+        if isinstance(cp, dict) and "chat_template_kwargs" in cp:
+            k = cp["chat_template_kwargs"]
+            obj = json.loads(k) if isinstance(k, str) else dict(k or {})
+            if obj.get("reasoning_effort") in (None, "medium"):
+                obj["reasoning_effort"] = "high"
+            obj["enable_thinking"] = True
+            cp["chat_template_kwargs"] = json.dumps(obj) if isinstance(k, str) else obj
+        if p.get("reasoning_effort") == "medium":
+            p["reasoning_effort"] = "high"
+        return p
+
+    def personas(self, mode):
+        models = self.models()
+        ids = {m.get("id") for m in models}
+        classic = [m for m in models if m.get("base_model_id") in (FLASH_ID, GEMMA_ID)]
+        clones = [m for m in models if m.get("base_model_id") == QWEN_ID]
+        if mode == "qwen4":
+            for m in classic:
+                if m.get("base_model_id") != FLASH_ID or self.clone_id(m["id"]) in ids:
+                    continue
+                c = {k: v for k, v in m.items() if k not in ("created_at", "updated_at", "user", "user_id")}
+                c["id"] = self.clone_id(m["id"])
+                c["name"] = re.sub(r"^Flash-", "Qwen4-", m.get("name") or "") if (m.get("name") or "").startswith("Flash-") \
+                    else f"{m.get('name')} (Qwen4)"
+                c["base_model_id"] = QWEN_ID
+                c["params"] = self.high_effort(m.get("params"))
+                c["is_active"] = True
+                self.api("POST", "/api/v1/models/create", c, write=True)
+                say(f"  persona created: {c['name']} ({c['id']})")
+                clones.append(c)
+        show, hide = (clones, classic) if mode == "qwen4" else (classic, clones)
+        n = 0
+        for m, on in [(m, True) for m in show] + [(m, False) for m in hide]:
+            if bool(m.get("is_active", True)) == on:
+                continue
+            body = {k: v for k, v in m.items() if k not in ("created_at", "updated_at", "user", "user_id")}
+            body["is_active"] = on
+            self.api("POST", f"/api/v1/models/model/update?id={m['id']}", body, write=True)
+            n += 1
+        if not DRY and n:
+            after = {m["id"]: m.get("is_active", True) for m in self.models()}
+            for m, on in [(m, True) for m in show] + [(m, False) for m in hide]:
+                if m["id"] in after and bool(after[m["id"]]) != on:
+                    self.api("POST", f"/api/v1/models/model/toggle?id={m['id']}", None, write=True)
+        say(f"  personas: {len(show)} shown, {len(hide)} hidden ({n} changed)")
+
+
+# ---------------------------------------------------------------- commands
+
+def owui_client(args):
+    if args.no_owui:
+        return None
+    token = os.environ.get("OWUI_TOKEN", "")
+    if not token:
+        die("set OWUI_TOKEN (README: Open WebUI token), or pass --no-owui to switch the servers only")
+    o = OWUI(token)
+    o.preflight()
+    return o
+
+
+def to_qwen4(args):
+    say("→ Checks")
+    if not os.path.isfile(TEMPLATE):
+        die(f"template missing: {TEMPLATE}")
+    o = owui_client(args)
+    say("→ Qwen4 pack and agent")
+    ensure_pack()
+    ensure_plist()
+    say("→ Stopping classic (Flash, Gemma)")
+    write_mode("qwen4")
+    for label in (FLASH, GEMMA):
+        stop_agent(label)
+        set_enabled(label, False)
+    say("→ Starting Qwen4")
+    set_enabled(QWEN, True)
+    start_agent(QWEN, QWEN_PLIST)
+    if not wait_model(URL, QWEN_ID, QWEN_WAIT):
+        say(f"Qwen4 did not come up in {QWEN_WAIT}s (log: ~/Library/Logs/mlx-serve-qwen4.log). Restoring classic.")
+        restore_classic_servers()
+        sys.exit(1)
+    if not DRY:
+        t0 = time.time()
+        chat(QWEN_ID, {"enable_thinking": False}, 1)
+        say(f"  warmed ({time.time() - t0:.0f} s)")
+    if o:
+        say("→ Open WebUI")
+        o.push_router()
+        o.set_valves("qwen4")
+        o.set_task_model("qwen4")
+        o.personas("qwen4")
+    else:
+        say("→ Open WebUI skipped (--no-owui): Auto still points at Gemma/Flash; run again without --no-owui")
+    if not DRY:
+        say("→ Thinking check")
+        r, c = chat(QWEN_ID, {"enable_thinking": False}, 256)
+        say(f"  quick (thinking off): {'no reasoning ✓' if not r else f'REASONING {len(r)} chars: set FAST_KWARGS by hand'}; answer {c.strip()[:20]!r}")
+        r, c = chat(QWEN_ID, {"enable_thinking": True, "reasoning_effort": "high"}, 1024)
+        say(f"  strong (high): {'reasoning ✓' if r else 'NO REASONING: check the template efforts'}; answer {c.strip()[:20]!r}")
+    say("✓ qwen4 mode. Back: ~/bin/llm-stack.py classic")
+
+
+def restore_classic_servers():
+    if loaded(QWEN):
+        stop_agent(QWEN)
+    set_enabled(QWEN, False)
+    write_mode("classic")
+    for label in (FLASH, GEMMA):
+        set_enabled(label, True)
+    act("flash-up.sh (Flash and Gemma)", lambda: subprocess.run([FLASH_UP], env=dict(os.environ, OWUI_LABEL="")))
+
+
+def to_classic(args):
+    say("→ Checks")
+    o = owui_client(args)
+    say("→ Stopping Qwen4, starting classic")
+    restore_classic_servers()
+    if not DRY and not (FLASH_ID in served_ids(URL) and GEMMA_ID in served_ids("http://127.0.0.1:11235")):
+        die("Flash or Gemma is not serving after flash-up.sh; see ~/Library/Logs/flash-up.log and the mlx-serve logs")
+    if o:
+        say("→ Open WebUI")
+        o.set_valves("classic")
+        o.set_task_model("classic")
+        o.personas("classic")
+    say("✓ classic mode. Qwen4 again: ~/bin/llm-stack.py qwen4")
+
+
+def status(args):
+    mode = read_mode()
+    say(f"mode: {mode} ({tilde(MODE_FILE)})")
+    for label in (FLASH, GEMMA, QWEN):
+        st = "loaded, pid " + str(agent_pid(label)) if loaded(label) else "not loaded"
+        dis = lctl("print-disabled", DOM).stdout
+        off = re.search(rf'"{re.escape(label)}" => (true|disabled)', dis)
+        say(f"  {label}: {st}{' (disabled)' if off else ''}")
+    for port in (11234, 11235):
+        ids = served_ids(f"http://127.0.0.1:{port}")
+        say(f"  :{port}: {', '.join(ids) if ids else 'nothing'}")
+    say(f"  Qwen4 pack: {tilde(os.path.realpath(QWEN_LINK)) if os.path.exists(QWEN_LINK) else 'not linked'}")
+    token = os.environ.get("OWUI_TOKEN", "")
+    if not token or args.no_owui:
+        say("  (Open WebUI not checked: no OWUI_TOKEN)")
+        return
+    o = OWUI(token)
+    o.preflight()
+    v = o.valves()
+    say(f"  router: FAST_MODEL={v.get('FAST_MODEL', '(default)')} STRONG_MODEL={v.get('STRONG_MODEL', '(default)')} "
+        f"STRONG_EFFORT={v.get('STRONG_EFFORT', '(default)')}")
+    ms = o.models()
+    for base in (FLASH_ID, GEMMA_ID, QWEN_ID):
+        mine = [m for m in ms if m.get("base_model_id") == base]
+        say(f"  personas on {base}: {sum(1 for m in mine if m.get('is_active', True))} shown, "
+            f"{sum(1 for m in mine if not m.get('is_active', True))} hidden")
+
+
+def main():
+    global DRY
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("mode", choices=["status", "qwen4", "classic"])
+    ap.add_argument("--dry-run", action="store_true", help="print what would change; change nothing")
+    ap.add_argument("--no-owui", action="store_true", help="switch the servers only; leave Open WebUI as it is")
+    a = ap.parse_args()
+    DRY = a.dry_run
+    {"status": status, "qwen4": to_qwen4, "classic": to_classic}[a.mode](a)
+
+
+if __name__ == "__main__":
+    main()

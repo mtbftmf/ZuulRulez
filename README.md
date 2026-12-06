@@ -101,7 +101,7 @@ Suggested `max_tokens` (Open WebUI → persona → Advanced Params):
 
 Persona caps are not set yet. Auto ignores persona settings and uses its own valves (see Auto Router).
 
-## Auto Router (`m5/openwebui/auto_router.py`, v1.5.0)
+## Auto Router (`m5/openwebui/auto_router.py`, v1.6.0)
 
 Paste into Open WebUI → Admin → Functions (`pbcopy < ~/ZuulRulez/m5/openwebui/auto_router.py`, then Cmd-A, Cmd-V, Save; copy nothing else in between). Gemma requests go to `FAST_URL` (mlx-serve `:11235`; was `LMSTUDIO_URL` before v1.5.0), Flash requests to `STRONG_URL` (mlx-serve `:11234`). Routing, first match wins:
 
@@ -115,6 +115,8 @@ Context guard (v1.3.3): Gemma is loaded at 32K, Flash at 192K (196,608; 128K unt
 
 Effort (v1.4.0): with `EFFORT_MODE` kwargs (default) every Flash request carries `chat_template_kwargs` `{enable_thinking: true, reasoning_effort: medium}`, `xhigh` for deep routes; `EFFORT_MODE` marker was for the GGUF (template default, `[effort:xhigh]` marker) and is unused since Nov 3. Thresholds and phrase lists are valves.
 
+v1.6.0 lets both routes use one model (single-model mode, below): efforts `high` and `off` are accepted, `FAST_KWARGS` sends `chat_template_kwargs` on the quick route and the classifier, and `FAST_LABEL` / `STRONG_LABEL` name the routes. Defaults keep v1.5.0 behaviour. `llm-stack.py qwen4` installs this version through the API if Open WebUI has an older one.
+
 Token caps (v1.3.2): Auto builds its own request to the model server, so persona `max_tokens` settings never reach it. Valves set the cap per route: `STRONG_MAX_TOKENS` 8192 (Flash, medium), `DEEP_MAX_TOKENS` 24576 (Flash, xhigh), `FAST_MAX_TOKENS` 0 (Gemma, no cap). A `max_tokens` already in the request wins. `/route` and the status line show the cap; a reply cut off by it ends with a note.
 
 ## Open WebUI setup
@@ -126,6 +128,24 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 - Personas: Flash-* (Chef, Clarinet-Sax Musician, Finance, General, Guitar Musician, IT, IT-Deep, Scripting) and Gemma-* (same set minus IT-Deep), plus Auto. Built-in tools off on all of them.
 - Dropdown order: Auto first, then A–Z (`owui-sort-models.sh`).
 - Scripts authenticate with a login token; put `OWUI_EMAIL` in `~/.config/macllm.env` (see `env.example`).
+
+## Single-model mode (Qwen4-35B-A3B)
+
+`~/bin/llm-stack.py qwen4` runs Qwen4-35B-A3B (`unsloth/Qwen4-35B-A3B-MLX-4bit`, 33 GB, mixed 4/8-bit) alone on `127.0.0.1:11234` in place of Flash and Gemma; `~/bin/llm-stack.py classic` switches back. Both are one command, safe to repeat, and change nothing with `--dry-run`. Flash and Gemma packs, plists and personas stay on disk and in Open WebUI, hidden, so classic comes back in about a minute.
+
+| | classic | qwen4 |
+| --- | --- | --- |
+| Servers | Flash `:11234` + Gemma `:11235` | Qwen4 `:11234` (`com.$USER.mlx-serve-qwen4`, `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`, template `m5/launchd/qwen4/`) |
+| Auto quick route | Gemma, thinking off | Qwen4, thinking off (`FAST_KWARGS {"enable_thinking": false}`) |
+| Auto strong / deep | Flash medium, cap 8192 / xhigh, 24576 | Qwen4 high, cap 16384 / xhigh, 32768 |
+| Task model (titles, tags) | Gemma | Qwen4 (thinking off: Open WebUI sends no kwargs) |
+| Personas shown | Flash-*, Gemma-* | Qwen4-* (cloned from Flash-*, effort medium -> high, IT-Deep stays xhigh) |
+
+- The mode is in `~/.config/macllm-stack/mode`; `flash-up.sh` (also at login), `flash-down.sh`, `mlx-upgrade.sh`, `m5-health.sh` and `install.sh --launchd` follow it. The other mode's agents are `launchctl disable`d, so a reboot keeps the mode.
+- Open WebUI changes need `OWUI_TOKEN`: in the Open WebUI browser tab's console run `copy(localStorage.token)`, then in Terminal `export OWUI_TOKEN="$(pbpaste)" && pbcopy </dev/null`. `--no-owui` switches the servers only.
+- Saved classic values (router valves, task model) and the replaced router code live in `~/.config/macllm-stack/`.
+- First run: the pack is moved from `~/llm-trial` (left by `model-trial.sh` with `KEEP=1`) to `~/.mlx-serve/packs/` and linked as `~/.mlx-serve/models/qwen4-35b-a3b`, or downloaded there if it is gone.
+- Known limits (Dec 6 tests): Qwen4 can spend the whole token cap reasoning on a fiddly image late in a long chat, and on mlx-serve it missed a ~116K lookup among near-identical lines 3 of 6 times (Splash 3/3). The System Monitor's Gemma row stays empty in qwen4 mode; `m5-report.sh` reports Gemma down.
 
 ## Daily operations
 
@@ -168,6 +188,7 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 | Path | Contents |
 | --- | --- |
 | `m5/bin/` | Scripts linked into `~/bin` by `install.sh` |
+| `m5/launchd/qwen4/` | Qwen4 server template, rendered and loaded only by `llm-stack.py qwen4` (a subfolder, so `install.sh --launchd` never loads it beside Flash) |
 | `m5/launchd/` | LaunchAgent templates rendered by `install.sh --launchd`: `com.$USER.flash-up` (login script), `com.$USER.mlx-serve` (Flash server), `com.$USER.mlx-serve-gemma` (Gemma server), `com.$USER.m5-health-watch` (runs `m5-health-watch.sh` every 15 min, which also runs `m5-drift.sh`; logs only when a problem appears or clears), `com.$USER.m5-airplay-log` (runs `m5-airplay-log.sh` every minute; logs connections to the AirPlay Receiver ports) |
 | `m5/openwebui/` | Open WebUI functions (router, filter) |
 | `m5/config/` | Env templates; copy to `~/.config/` and fill in (never commit the filled-in file) |

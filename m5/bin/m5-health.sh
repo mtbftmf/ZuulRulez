@@ -42,7 +42,11 @@ launchctl print "gui/$(id -u)/com.ewagner.spdif-keepalive" 2>/dev/null \
 rule
 
 print "[llm stack]"
-for ep in "flash|http://127.0.0.1:11234/v1/models" "gemma|http://127.0.0.1:11235/v1/models"; do
+eps=("flash|http://127.0.0.1:11234/v1/models" "gemma|http://127.0.0.1:11235/v1/models")
+if [[ "$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null)" == qwen4 ]]; then
+  eps=("qwen4|http://127.0.0.1:11234/v1/models"); print "  gemma   off (stack mode qwen4)"
+fi
+for ep in "${eps[@]}"; do
   name=${ep%%|*}; url=${ep##*|}
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$url")
   if [[ "$code" == 200 ]]; then print "  ${name} ${code} ok"

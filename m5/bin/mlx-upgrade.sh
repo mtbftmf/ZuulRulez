@@ -38,6 +38,8 @@ LOG_DIR="${MLX_UPGRADE_LOG_DIR:-$HOME/Library/Logs/mlx-upgrade}"
 
 DOM="gui/$(id -u)"
 LABELS=("$FLASH_LABEL" "$GEMMA_LABEL")
+# qwen4 stack mode (llm-stack.py): one agent, Qwen4 on :11234; flash-up.sh starts it
+if [[ "$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null)" == qwen4 ]]; then LABELS=("com.$USER.mlx-serve-qwen4"); fi
 MODE="upgrade"; TARGET=""
 case "${1:-}" in
   --check) MODE="check" ;;
