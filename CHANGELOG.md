@@ -3,6 +3,11 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Personal system prompt rules (`m5/config/owui-prompt-lines.example.json`; the live copy is `~/.config/owui-prompt-lines.json`):
+  the LLM stack line describes qwen4 mode (one model, Qwen4-35B-A3B at :11234; Auto thinking off for quick replies, high or
+  xhigh otherwise; classic hidden), the Scripts line adds llm-stack.py, llm-compare.py and model-trial.sh. Why: the prompt
+  still told every chat that Flash and Gemma were live. Result: example JSON validated; live copy updated on the M5 with the
+  same text, then `owui-prompt-lines.py --user --apply`.
 - Docs pass for qwen4 mode. README: title and intro name both modes; Stack table gains Mode and qwen4 rows, classic rows
   labelled, rollback row says `llm-stack.py classic` / `pack 4bit` and mlx-serve 26.12.2; a qwen4 Measured section
   (decode 135, prefill 5,910 @ 7.8K, ~40 GB wired idle, 127 / 129 of 140); daily-operations rows for mode status and
