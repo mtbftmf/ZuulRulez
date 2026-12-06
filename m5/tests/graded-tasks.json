@@ -1,5 +1,5 @@
 {
- "about": "Self-grading tasks for llm-compare.py grade. Every task has a mechanical pass/fail check, so two setups can be scored without reading the answers. Categories: code (the answer's Python runs against hidden tests in a sandbox), tools (the right tool call with the right arguments, or no call), json (JSON only, compared to the expected value), answer (a final 'ANSWER:' line), format (instruction following). Synthetic data only; nothing personal. Tasks with \"tier\": \"hard\" run only with --tier hard or all; they are meant to fail some of the time, so two setups can be ranked. Long-context prompts are generated from a seed (same text every run). Tasks with \"tier\": \"vision\" (--tier vision or all) send one PNG from m5/tests/vision/ with the prompt; the images are drawn by make-vision-images.py from fixed values (charts, an invoice, a receipt, screenshots, a serial label, counting, a grid, a clock, a flowchart) and need a vision model.",
+ "about": "Self-grading tasks for llm-compare.py grade. Every task has a mechanical pass/fail check, so two setups can be scored without reading the answers. Categories: code (the answer's Python runs against hidden tests in a sandbox), tools (the right tool call with the right arguments, or no call), json (JSON only, compared to the expected value), answer (a final 'ANSWER:' line), format (instruction following). Synthetic data only; nothing personal. Tasks with \"tier\": \"hard\" run only with --tier hard or all; they are meant to fail some of the time, so two setups can be ranked. Long-context prompts are generated from a seed (same text every run). Tasks with \"tier\": \"vision\" (--tier vision or all) send one PNG from m5/tests/vision/ with the prompt; the images are drawn by make-vision-images.py from fixed values (charts, an invoice, a receipt, screenshots, a serial label, counting, a grid, a clock, a flowchart) and need a vision model. The task with \"tier\": \"chat\" (--tier chat or all) is one 12-turn conversation: a ~19K-token log, three of the vision images and follow-ups that need earlier turns; every turn is sent with the whole history (answers only) and graded on its own, and {code} / {city} in a grade are filled from the generated log.",
  "tools": [
   {
    "type": "function",
@@ -798,6 +798,153 @@
      "ci": "customs check"
     }
    }
+  },
+  {
+   "id": "chat-long",
+   "tier": "chat",
+   "cat": "chat",
+   "title": "12-turn chat, log + 3 images",
+   "turns": [
+    {
+     "title": "log lookup, ~19K tokens",
+     "generate": {
+      "kind": "haystack",
+      "approx_tokens": 16000,
+      "seed": 31,
+      "depths": [
+       0.3,
+       0.75
+      ]
+     },
+     "question": "Question: what is the current locker code of the person who manages the {city} office? End with a final line 'ANSWER: <code>'.",
+     "grade": {
+      "type": "answer",
+      "expect": "{code}",
+      "digits": true
+     }
+    },
+    {
+     "title": "recall: which city",
+     "prompt": "Which city's office does that person manage? End with a final line 'ANSWER: <city>'.",
+     "grade": {
+      "type": "answer",
+      "expect": {
+       "ci": "{city}"
+      }
+     }
+    },
+    {
+     "title": "image: invoice total",
+     "image": "vision/invoice.png",
+     "prompt": "Here is an invoice. Its Amount column is blank: work out the total, the sum of quantity × unit price over every line. End with a final line 'ANSWER: <number with two decimals>'.",
+     "grade": {
+      "type": "answer",
+      "expect": 684.03,
+      "tol": 0.001
+     }
+    },
+    {
+     "title": "follow-up: add tax",
+     "prompt": "Add 8% sales tax to that total, rounded to the cent. End with a final line 'ANSWER: <number>'.",
+     "grade": {
+      "type": "answer",
+      "expect": 738.75,
+      "tol": 0.006
+     }
+    },
+    {
+     "title": "image: clock",
+     "image": "vision/clock.png",
+     "prompt": "Now a different picture. What time does this clock show? End with a final line 'ANSWER: <h:mm>'.",
+     "grade": {
+      "type": "answer",
+      "any": [
+       "4:38",
+       "04:38",
+       {
+        "ci": "4:38 pm"
+       },
+       {
+        "ci": "4:38 am"
+       }
+      ]
+     }
+    },
+    {
+     "title": "follow-up: minutes",
+     "prompt": "How many minutes is it from the time on that clock until 6:00? End with a final line 'ANSWER: <number>'.",
+     "grade": {
+      "type": "answer",
+      "expect": 82,
+      "tol": 0
+     }
+    },
+    {
+     "title": "recall: invoice number",
+     "prompt": "Going back to the invoice I sent earlier: what is its invoice number? End with a final line 'ANSWER: <invoice number>'.",
+     "grade": {
+      "type": "answer",
+      "expect": {
+       "ci": "BL-4471"
+      }
+     }
+    },
+    {
+     "title": "recall as JSON",
+     "prompt": "Reply with JSON only, no code fence, exactly these keys: code (the locker code from the start of our chat, as a string of digits) and total_with_tax (the invoice total with the 8% tax, a number).",
+     "grade": {
+      "type": "json",
+      "expect": {
+       "code": "{code}",
+       "total_with_tax": 738.75
+      },
+      "tol": 0.006,
+      "exact_keys": true
+     }
+    },
+    {
+     "title": "image: grid",
+     "image": "vision/grid.png",
+     "prompt": "Another picture. In this grid, what is directly above the purple triangle? End with a final line 'ANSWER: <colour> <shape>'.",
+     "grade": {
+      "type": "answer",
+      "expect": {
+       "ci": "red square"
+      }
+     }
+    },
+    {
+     "title": "recall: clock hour",
+     "prompt": "Multiply the hour shown on the clock picture by 17. End with a final line 'ANSWER: <number>'.",
+     "grade": {
+      "type": "answer",
+      "expect": 68,
+      "tol": 0
+     }
+    },
+    {
+     "title": "summary, 3 bullets",
+     "prompt": "Summarise our conversation so far in exactly 3 bullet points and nothing else.",
+     "grade": {
+      "type": "format",
+      "bullets": 3,
+      "only_bullets": true
+     }
+    },
+    {
+     "title": "final recall, one line",
+     "prompt": "Final check, from the whole conversation. Reply with one line only: 'ANSWER: <locker code>, <clock time as h:mm>, <invoice total before tax>'.",
+     "grade": {
+      "type": "format",
+      "lines": 1,
+      "all_regex": [
+       "ANSWER:.*{code}",
+       "4:38",
+       "684\\.03"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

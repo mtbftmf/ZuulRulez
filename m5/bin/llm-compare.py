@@ -8,7 +8,8 @@ judged blind. Python 3 stdlib only.
           answer (or "same") without knowing which setup wrote it, then press Reveal
   grade   run the self-grading tasks (m5/tests/graded-tasks.json) and score them pass/fail with no
           judging: code runs against hidden tests, tool calls and JSON are compared to the expected
-          value, answers and formats are checked by rule. Saves ~/llm-compare/<label>.graded.json
+          value, answers and formats are checked by rule. Saves ~/llm-compare/<label>.graded.json, with
+          each reply's reasoning tail and a loop flag (the same passage 3+ times: [LOOP xN])
   grade-diff  compare two graded runs task by task and per category
 
   ~/bin/llm-compare.py run --label mlx  --url http://127.0.0.1:11234/v1
@@ -242,8 +243,55 @@ def chat(url, body, timeout):
 
 
 def visible(msg):
-    """Answer text with any inline <think> block removed."""
-    return THINK_RE.sub("", msg.get("content") or "").strip()
+    """Answer text with any inline <think> block removed (an unclosed one, cut off at the cap, too)."""
+    return re.sub(r"<think>.*\Z", "", THINK_RE.sub("", msg.get("content") or ""), flags=re.S).strip()
+
+
+def reasoning(msg):
+    """The reply's reasoning: reasoning_content (mlx-serve), reasoning, or inline <think> text."""
+    r = msg.get("reasoning_content") or msg.get("reasoning") or ""
+    if not r:
+        r = "\n".join(re.findall(r"<think>(.*?)(?:</think>|\Z)", msg.get("content") or "", re.S))
+    return r
+
+
+def loop_check(text, min_len=40, repeats=3):
+    """A thinking loop shows as the same passage over and over. Returns None or {"repeats", "text"}: the
+    most-repeated line or sentence of at least min_len characters seen at least `repeats` times, or, failing
+    that, the reasoning's last 200 characters if they occur `repeats`+ times in its last 20,000."""
+    if not text:
+        return None
+    parts = [re.sub(r"\s+", " ", x).strip().lower() for x in re.split(r"(?<=[.!?])\s+|\n+", text)]
+    counts = {}
+    for x in parts:
+        if len(x) >= min_len:
+            counts[x] = counts.get(x, 0) + 1
+    if counts:
+        top, n = max(counts.items(), key=lambda kv: kv[1])
+        if n >= repeats:
+            return {"repeats": n, "text": top[:120]}
+    tail = text[-20000:]
+    probe = tail[-200:]
+    if len(probe) == 200 and tail.count(probe) >= repeats:
+        return {"repeats": tail.count(probe), "text": probe[:120]}
+    return None
+
+
+def run_record(msg, verdict, why, dt, tok, finish):
+    """One graded run as saved: verdict, timing, the visible answer, the reasoning's tail and a loop flag."""
+    r = reasoning(msg)
+    return {"verdict": verdict, "why": why, "seconds": round(dt, 1), "tokens": tok, "finish": finish,
+            "answer": visible(msg)[:4000], "tool_calls": [[nm, ag] for nm, ag in tool_calls(msg)],
+            "reasoning_chars": len(r), "reasoning_tail": r[-1500:], "loop": loop_check(r)}
+
+
+def flag(run):
+    """Text added to a printed result line: a loop, or a cap hit while still reasoning."""
+    if run.get("loop"):
+        return f"  [LOOP x{run['loop']['repeats']}: {run['loop']['text'][:50]!r}]"
+    if run.get("finish") == "length" and not run.get("answer"):
+        return "  [cap hit while reasoning, no loop found]"
+    return ""
 
 
 def match(expect, got, tol=1e-6):
@@ -480,7 +528,7 @@ def gen_haystack(spec):
          "End with a final line 'ANSWER: <code>'.")
     prompt = ("Below is an operations log, one entry per line. Read it, then answer the question after it.\n\n"
               + "\n".join(filler) + "\n\n" + q)
-    return prompt, code
+    return prompt, code, target_city
 
 
 def prepare(task):
@@ -488,7 +536,7 @@ def prepare(task):
     if "generate" not in task:
         return task
     t = dict(task)
-    prompt, answer = gen_haystack(task["generate"])
+    prompt, answer, _ = gen_haystack(task["generate"])
     t["prompt"] = prompt
     t["grade"] = dict(task["grade"], expect=answer)
     return t
@@ -546,6 +594,49 @@ def run_chain(url, base, task, timeout, no_code):
     return "fail", "too many turns", secs, toks, "turns", msg
 
 
+def fill(obj, vals):
+    """Replace {code}-style placeholders in every string of a grade spec."""
+    if isinstance(obj, str):
+        for k, v in vals.items():
+            obj = obj.replace("{" + k + "}", v)
+        return obj
+    if isinstance(obj, list):
+        return [fill(x, vals) for x in obj]
+    if isinstance(obj, dict):
+        return {k: fill(v, vals) for k, v in obj.items()}
+    return obj
+
+
+def run_chat(url, base, task, tasks_path, timeout, no_code):
+    """A long conversation: each turn is sent with the whole history (answers only, no reasoning, as Open WebUI
+    sends it) and graded on its own. Returns (verdict, why, seconds, tokens, finish, last_msg, turns)."""
+    vals, messages, turns = {}, [], []
+    secs, toks, finish, msg = 0.0, 0, None, {}
+    for i, turn in enumerate(task["turns"], 1):
+        turn = dict(turn)
+        if "generate" in turn:
+            turn["prompt"], vals["code"], vals["city"] = gen_haystack(turn["generate"])
+            turn["prompt"] = turn["prompt"].rsplit("\n\nQuestion:", 1)[0] + "\n\n" + turn["question"]
+        turn["prompt"] = fill(turn["prompt"], vals)
+        turn["grade"] = fill(turn["grade"], vals)
+        messages.append({"role": "user", "content": user_content(turn, tasks_path)})
+        msg, finish, tok, dt = chat(url, dict(base, messages=messages), timeout)
+        secs += dt
+        toks += tok or 0
+        v, why = grade_one(turn, msg, no_code)
+        rec = run_record(msg, v, why, dt, tok, finish)
+        rec["turn"] = i
+        turns.append(rec)
+        print(f"      turn {i:2} {turn.get('title', '')[:22]:22} {v.upper():4}  {dt:6.1f} s  {tok or 0:6} tok  {why}{flag(rec)}")
+        messages.append({"role": "assistant", "content": visible(msg)})
+    bad = [t for t in turns if t["verdict"] == "fail"]
+    loops = [t for t in turns if t["loop"]]
+    why = f"{len(turns) - len(bad)}/{len(turns)} turns" + (f", first miss turn {bad[0]['turn']}: {bad[0]['why']}" if bad else "")
+    if loops:
+        why += f", loops in turn(s) {','.join(str(t['turn']) for t in loops)}"
+    return ("fail" if bad else "pass"), why, secs, toks, finish, msg, turns
+
+
 def user_content(task, tasks_path):
     """The user message: plain text, or text plus the task's image as a data URI (OpenAI image_url part)."""
     if not task.get("image"):
@@ -595,11 +686,14 @@ def cmd_grade(a):
         for n in range(a.runs):
             body = {"model": a.model, "max_tokens": a.max_tokens, "temperature": 1.0, "top_p": 0.95, "top_k": 20,
                     "chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": a.effort},
-                    "messages": [{"role": "user", "content": user_content(t, a.tasks)}], **extra}
+                    "messages": [] if t.get("turns") else [{"role": "user", "content": user_content(t, a.tasks)}], **extra}
             if t["cat"] in ("tools", "hard-tools"):
                 body["tools"] = tools
+            turns = None
             try:
-                if t["grade"]["type"] == "tool_chain":
+                if t.get("turns"):
+                    verdict, why, dt, tok, finish, msg, turns = run_chat(url, body, t, a.tasks, a.timeout, a.no_code)
+                elif t["grade"]["type"] == "tool_chain":
                     verdict, why, dt, tok, finish, msg = run_chain(url, body, t, a.timeout, a.no_code)
                 else:
                     msg, finish, tok, dt = chat(url, body, a.timeout)
@@ -611,11 +705,13 @@ def cmd_grade(a):
                 sys.exit(f"{t['id']}: cannot reach {url}: {getattr(e, 'reason', e)}")
             if finish == "length" and verdict == "fail":
                 why += f" (hit the {a.max_tokens}-token cap)"
-            rec["runs"].append({"verdict": verdict, "why": why, "seconds": round(dt, 1), "tokens": tok,
-                                "finish": finish, "answer": visible(msg)[:4000],
-                                "tool_calls": [[nm, ag] for nm, ag in tool_calls(msg)]})
+            run = run_record(msg, verdict, why, dt, tok, finish)
+            if turns is not None:
+                run["turns"] = turns
+                run["loop"] = next((u["loop"] for u in turns if u["loop"]), None)
+            rec["runs"].append(run)
             mark = {"pass": "PASS", "fail": "FAIL", "skip": "skip"}[verdict]
-            print(f"  {t['id']:13} {t['title'][:26]:26} {mark}  {dt:6.1f} s  {tok or 0:6} tok  {why}")
+            print(f"  {t['id']:13} {t['title'][:26]:26} {mark}  {dt:6.1f} s  {tok or 0:6} tok  {why}{flag(run) if turns is None else ''}")
         results.append(rec)
         with open(out_path, "w") as f:
             json.dump({"label": a.label, "url": a.url, "model": a.model, "effort": a.effort, "runs": a.runs,
@@ -643,8 +739,13 @@ def print_summary(label, results):
     p, n = sum(v[0] for v in cats.values()), sum(v[1] for v in cats.values())
     parts = "  ".join(f"{c} {v[0]}/{v[1]}" for c, v in cats.items() if v[1])
     med = statistics.median(secs) if secs else 0
+    runs = [u for r in results for u in r["runs"]]
+    runs = [x for u in runs for x in (u.get("turns") or [u])]        # a chat counts per turn
+    loops = sum(1 for u in runs if u.get("loop"))
+    capped = sum(1 for u in runs if u.get("finish") == "length")
+    extra = f"  |  loops {loops}, cap hits {capped}" if any("loop" in u for u in runs) else ""
     print(f"{label}: {p}/{n} passed ({100 * p / n if n else 0:.0f}%)  |  {parts}  |  "
-          f"total {sum(secs) / 60:.1f} min, median {med:.1f} s per task")
+          f"total {sum(secs) / 60:.1f} min, median {med:.1f} s per task{extra}")
 
 
 def load_graded(lab):
@@ -706,9 +807,10 @@ def main():
     g.add_argument("--max-tokens", type=int, default=8192)
     g.add_argument("--timeout", type=int, default=900, help="seconds per request")
     g.add_argument("--runs", type=int, default=1, help="repeat each task N times (temperature 1.0 is noisy)")
-    g.add_argument("--tier", default="base", choices=["base", "hard", "vision", "all"],
+    g.add_argument("--tier", default="base", choices=["base", "hard", "vision", "chat", "all"],
                    help="base: 20 quick tasks (default); hard: 12 tasks meant to fail sometimes, incl. ~28K and ~100K-token "
-                        "prompts; vision: 13 image tasks (charts, documents, screenshots, counting), needs a vision model")
+                        "prompts; vision: 13 image tasks (charts, documents, screenshots, counting), needs a vision model; "
+                        "chat: one 12-turn conversation (~19K-token log, three images), each turn graded")
     g.add_argument("--only", default="", help="task ids, categories or a tier, e.g. code or tools-2,json (any tier)")
     g.add_argument("--no-code", action="store_true", help="skip the code tasks (no model code is run)")
     g.add_argument("--extra", default="", help="JSON merged into each request")

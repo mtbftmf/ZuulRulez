@@ -3,6 +3,19 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- llm-compare.py grade: thinking-loop check and a long-chat tier. Every graded reply now saves its reasoning
+  (`reasoning_content`, `reasoning` or inline `<think>`; last 1,500 characters and the length) and a `loop` flag:
+  the same line or sentence of 40+ characters 3+ times, or the reasoning's last 200 characters 3+ times in its last
+  20,000. Lines show `[LOOP xN: ...]` or `[cap hit while reasoning, no loop found]`, and the summary counts loops and
+  cap hits. `--tier chat`: one 12-turn conversation (`chat-long`): a ~19K-token log lookup, then three of the vision
+  images and follow-ups that need earlier turns (tax on the invoice total, minutes from the clock, the invoice number,
+  a JSON recall, a 3-bullet summary, a final one-line recall); each turn is sent with the whole history (answers
+  only, as Open WebUI sends them) and graded on its own. An unclosed `<think>` cut off at the cap no longer counts
+  as an answer. model-trial.sh `TRIAL_TESTS=chat` (`CHAT_RUNS=3`, against `CHAT_BASELINE=mlx-26.12-chat`), `full`
+  now includes it, and the base-tier output shows LOOP lines. Why: a Reddit user reported the Qwen4 MLX 4-bit pack
+  going into thinking loops, and the cap hits so far had no reasoning text to tell a loop from long reasoning.
+  Result: tested against a stand-in server (12/12 turns; a looping turn flagged x60, a long non-repeating one
+  reported as a cap hit without a loop); not yet run on the M5.
 - Vision tier, first runs (13 tasks x 3, thinking on; Qwen4 at effort high with Gemma stopped, Flash loaded):
   Qwen4-35B-A3B MLX 4-bit on mlx-serve 26.12.2 36/39 in 3.6 min, Flash 35/39 in 3.3 min, Gemma 31/39 in 9.5 min.
   Gemma lost the clock 0/3 (4:35-4:40), code 2/3 and counting 2/3 (both misses hit the 8192 cap on easy tasks);

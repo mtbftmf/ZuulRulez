@@ -32,9 +32,12 @@
 #   STOP_FLASH=1 also stops Flash for the trial (both models unloaded; Open WebUI stays up but has no models)
 #   BASELINE=mlx-26.11.2 (grade-diff compares with BASELINE and BASELINE-hard)
 #   TRIAL_TESTS=bench runs llm-bench only (no grading); TRIAL_TESTS=vision runs only the vision tier (13 image
-#   tasks, VISION_RUNS=3 runs, no bench) and compares with VISION_BASELINE=gemma-vision; TRIAL_TESTS=full runs
-#   everything (bench, base, hard, vision). Grade the baseline first, with Gemma up:
+#   tasks, VISION_RUNS=3 runs, no bench) and compares with VISION_BASELINE=gemma-vision; TRIAL_TESTS=chat runs only
+#   the 12-turn chat (CHAT_RUNS=3) against CHAT_BASELINE=mlx-26.12-chat; TRIAL_TESTS=full runs everything (bench,
+#   base, hard, vision, chat). Grade the baselines first, with both models up:
 #   llm-compare.py grade --label gemma-vision --url http://127.0.0.1:11235/v1 --model gemma-4-26b-a4b-it-qat --tier vision --runs 3
+#   llm-compare.py grade --label mlx-26.12-chat --url http://127.0.0.1:11234/v1 --tier chat --runs 3
+#   Every graded run flags thinking loops ([LOOP xN]) and saves each reply's reasoning tail.
 #   TRIAL_SWEEP=32768 adds a long-prompt prefill sweep
 #   TRIAL_TAG=metal3 is appended to the result labels, for A/B runs of the same model and engine
 #   Other variables (e.g. MOMETAL_DISABLE_METAL4=1) reach the server unchanged
@@ -55,7 +58,8 @@ MOMETAL_CACHE="${MOMETAL_CACHE:-1}"
 DANKATTN_GIT="${DANKATTN_GIT:-https://github.com/Dankpaws/DankAttn}"; DANKATTN_REF="${DANKATTN_REF:-main}"
 TRIAL_EFFORT="${TRIAL_EFFORT:-}"
 TRIAL_PIP_PINS="${TRIAL_PIP_PINS-opentelemetry-api<1.46}"; TRIAL_LOAD_TIMEOUT="${TRIAL_LOAD_TIMEOUT:-600}"
-TRIAL_TESTS="${TRIAL_TESTS:-all}"; VISION_RUNS="${VISION_RUNS:-3}"; VISION_BASELINE="${VISION_BASELINE:-gemma-vision}"; TRIAL_SWEEP="${TRIAL_SWEEP:-}"; TRIAL_TAG="${TRIAL_TAG:-}"
+TRIAL_TESTS="${TRIAL_TESTS:-all}"; VISION_RUNS="${VISION_RUNS:-3}"; VISION_BASELINE="${VISION_BASELINE:-gemma-vision}";
+CHAT_RUNS="${CHAT_RUNS:-3}"; CHAT_BASELINE="${CHAT_BASELINE:-mlx-26.12-chat}"; TRIAL_SWEEP="${TRIAL_SWEEP:-}"; TRIAL_TAG="${TRIAL_TAG:-}"
 
 die() { echo "error: $*" >&2; exit 1; }
 tilde() { local s="$1" t='~'; echo "${s//"$HOME"/$t}"; }
@@ -70,7 +74,7 @@ REPO="${1:-}"
 case "$ENGINE" in mlx-serve|mometal|dankattn|splash) ;; *) die "ENGINE must be mlx-serve, mometal, dankattn or splash";; esac
 [[ "$ENGINE" != splash || -n "$DRAFT_REPO" ]] || die "ENGINE=splash needs DRAFT_REPO (e.g. RadixArk/Qwen4-35B-A3B-Dflash2)"
 [[ -n "$TRIAL_EFFORT" ]] || { [[ "$ENGINE" == dankattn ]] && TRIAL_EFFORT=high || TRIAL_EFFORT=medium; }
-case "$TRIAL_TESTS" in all|bench|vision|full) ;; *) die "TRIAL_TESTS must be all, bench, vision or full";; esac
+case "$TRIAL_TESTS" in all|bench|vision|chat|full) ;; *) die "TRIAL_TESTS must be all, bench, vision, chat or full";; esac
 [[ -z "$TRIAL_SWEEP" || "$TRIAL_SWEEP" =~ ^[0-9,]+$ ]] || die "TRIAL_SWEEP must be token counts, e.g. 32768"
 [[ -z "$TRIAL_TAG" || "$TRIAL_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "TRIAL_TAG: letters, digits, . _ - only"
 [[ -z "$DRAFT_REPO" || ( "$DRAFT_REPO" == */* && "$DRAFT_REPO" != *" "* ) ]] || die "DRAFT_REPO must be owner/repo"
@@ -263,28 +267,32 @@ command -v vm_stat >/dev/null && vm_stat | awk '/Pages wired/{gsub("\\.","",$4);
 
 LABEL="trial-$NAME"; [[ "$ENGINE" != mlx-serve ]] && LABEL="trial-$ENGINE-$NAME"
 [[ -n "$TRIAL_TAG" ]] && LABEL="$LABEL-$TRIAL_TAG"
-vision_tier() {
-  echo "→ grade, vision tier ($VISION_RUNS runs)"
-  python3 "$BIN/llm-compare.py" grade --label "$LABEL-vision" --url "$URL/v1" --model "$ID" --effort "$TRIAL_EFFORT" --tier vision --runs "$VISION_RUNS"
-  if [[ -f "$HOME/llm-compare/$VISION_BASELINE.graded.json" ]]; then
-    echo "→ against $VISION_BASELINE"
-    python3 "$BIN/llm-compare.py" grade-diff "$VISION_BASELINE" "$LABEL-vision"
+extra_tier() {   # tier runs baseline
+  echo "→ grade, $1 tier ($2 runs)"
+  python3 "$BIN/llm-compare.py" grade --label "$LABEL-$1" --url "$URL/v1" --model "$ID" --effort "$TRIAL_EFFORT" --tier "$1" --runs "$2"
+  if [[ -f "$HOME/llm-compare/$3.graded.json" ]]; then
+    echo "→ against $3"
+    python3 "$BIN/llm-compare.py" grade-diff "$3" "$LABEL-$1"
   else
-    echo "  (no $VISION_BASELINE run in ~/llm-compare to compare with)"
+    echo "  (no $3 run in ~/llm-compare to compare with)"
   fi
 }
-if [[ "$TRIAL_TESTS" == vision ]]; then vision_tier; echo "✓ vision trial of $REPO on $ENGINE done"; exit 0; fi
+if [[ "$TRIAL_TESTS" == vision ]]; then extra_tier vision "$VISION_RUNS" "$VISION_BASELINE"; echo "✓ vision trial of $REPO on $ENGINE done"; exit 0; fi
+if [[ "$TRIAL_TESTS" == chat ]]; then extra_tier chat "$CHAT_RUNS" "$CHAT_BASELINE"; echo "✓ chat trial of $REPO on $ENGINE done"; exit 0; fi
 echo "→ llm-bench"
 BENCH=(--model "$ID" --url "$URL/v1" --label "$LABEL")
 [[ -n "$TRIAL_SWEEP" ]] && BENCH+=(--sweep "$TRIAL_SWEEP")
 python3 "$BIN/llm-bench.py" "${BENCH[@]}" | grep -E 'run [0-9]|Share|llm-bench v2'
 if [[ "$TRIAL_TESTS" == bench ]]; then echo "✓ bench-only trial of $REPO on $ENGINE done"; exit 0; fi
 echo "→ grade, base tier (1 run)"
-python3 "$BIN/llm-compare.py" grade --label "$LABEL" --url "$URL/v1" --model "$ID" --effort "$TRIAL_EFFORT" | grep -E 'FAIL|passed|Saved'
+python3 "$BIN/llm-compare.py" grade --label "$LABEL" --url "$URL/v1" --model "$ID" --effort "$TRIAL_EFFORT" | grep -E 'FAIL|LOOP|passed|Saved'
 echo "→ grade, hard tier ($HARD_RUNS runs)"
 python3 "$BIN/llm-compare.py" grade --label "$LABEL-hard" --url "$URL/v1" --model "$ID" --effort "$TRIAL_EFFORT" --tier hard --runs "$HARD_RUNS"
 echo "→ against Flash"
 python3 "$BIN/llm-compare.py" grade-diff "$BASELINE" "$LABEL" | tail -3
 python3 "$BIN/llm-compare.py" grade-diff "$BASELINE-hard" "$LABEL-hard"
-[[ "$TRIAL_TESTS" == full ]] && vision_tier
+if [[ "$TRIAL_TESTS" == full ]]; then
+  extra_tier vision "$VISION_RUNS" "$VISION_BASELINE"
+  extra_tier chat "$CHAT_RUNS" "$CHAT_BASELINE"
+fi
 echo "✓ trial of $REPO on $ENGINE done"
