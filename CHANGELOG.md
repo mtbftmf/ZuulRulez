@@ -3,6 +3,20 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Long tier with long-write, 3 tasks x 3 at 110K tokens in (settle / bug / write): Flash 3/3, 3/3, 2/3 (~89 tok/s
+  while writing); Qwen4-35B-A3B MLX 4-bit on mlx-serve 26.12.2 with MTP 3/3, 3/3, 1/3 (~100 tok/s); on mlx-serve
+  with `--drafter` RadixArk/Qwen4-35B-A3B-Dflash2 3/3, 3/3, 2/3 (~100 tok/s), but the log says `qwen4_exp: the
+  drafter ... needs the plugin's trunk_weight and layer capture: served without it`, so that run had no speculation
+  at all and MTP gains nothing at this length; on Splash 1.7.7 with the same drafter 3/3, 3/3, 2/3 at ~200-210
+  tok/s. No loops in the reasoning or the answer in any of the 36 replies. Four of the five long-write misses,
+  Flash's included, are one rule: refund_line computed 61.25 x 1.22 = 74.725 -> 74.72 instead of rounding the tax
+  first (13.475 -> 13.48, total 74.73), as policy rule 4 says. The fifth, on Splash, used all 8192 tokens
+  reasoning (32.7K characters) with no answer: the saved tail shows the whole module drafted inside the reasoning
+  and then re-checked (the zero-discount sign, how `:.2f` rounds), progress rather than a loop; its neighbour run
+  passed at 8,048 tokens. Why: test the Reddit report (Splash, MLX pack, drafter, ~120K, coding agent) with a long
+  answer at long context. Result: not reproduced. Qwen4 matches Flash on long-context code on both engines;
+  mlx-serve's weak spot stays the ~116K near-duplicate lookup; Splash's drafter doubles decode at 110K; Qwen4
+  drafts code inside its reasoning, so an 8192-token router cap is too low for long code answers.
 - Long tier, first runs (110K tokens in, measured; 2 tasks x 3): Flash 6/6 in 1.8 min (445-1,763 tokens per
   answer), Qwen4-35B-A3B MLX 4-bit on mlx-serve 26.12.2 with MTP 6/6 in 0.9 min (343-815), on Splash 1.7.7 with
   the DFlash2 drafter 6/6 in 0.7 min (289-703); no loops, no cap hits; every planted rule applied on both engines.
