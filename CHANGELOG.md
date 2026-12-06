@@ -3,6 +3,24 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- Long tier, first runs (110K tokens in, measured; 2 tasks x 3): Flash 6/6 in 1.8 min (445-1,763 tokens per
+  answer), Qwen4-35B-A3B MLX 4-bit on mlx-serve 26.12.2 with MTP 6/6 in 0.9 min (343-815), on Splash 1.7.7 with
+  the DFlash2 drafter 6/6 in 0.7 min (289-703); no loops, no cap hits; every planted rule applied on both engines.
+  So mlx-serve's misses on the ~116K lookup are specific to finding one line among thousands of near-identical
+  ones: in the two failed runs the saved reasoning copies log stretches from memory, guesses ("I remember ...
+  no wait") and plans to "search region by region" until the cap; the passing run quotes the two lines and
+  answers in 280 tokens. The Reddit user's loop was on Splash with the MLX pack and its drafter, at ~120K, in a
+  coding agent; our answers stay under 2K tokens, so a long answer is the untested part.
+- llm-compare.py `long-write`: on the same ~110K codebase, write billing/invoice_tools.py in full (five functions:
+  validate_order, settle_invoice, render_invoice, refund_line, statement; docstrings, type hints and step comments
+  asked for, so the answer runs to a few thousand tokens), graded by hidden tests in the codebase's namespace
+  (a reference passes; the retired rate in refund_line, a wrong zero-discount line, a trailing newline and a
+  float quantity each fail). The loop flag now also checks the answer: the same 30+ character line 6+ times, or
+  its last 200 characters 4+ times. Long-tier titles say ~110K. model-trial.sh says "kept Splash" with the
+  removal command when KEEP=1 left a Splash it installed (it was kept silently). Why: test the drafter in a long
+  answer at long context, on mlx-serve with MTP, mlx-serve with the DFlash2 drafter (`DRAFT_REPO`, `TRIAL_TAG=dflash`)
+  and Splash with it. Result: tested against a stand-in server (pass; a 40-times repeated line flagged); not yet
+  run on the M5.
 - llm-compare.py grade `--tier long`: two tasks on one generated Python codebase of ~100K tokens (a billing service,
   390 small modules, seed 7; 367K characters, about 101K tokens at 3.3 characters per token, to be confirmed by the
   new `[NK in]` size shown for prompts over 20K tokens). Billing rules are planted at depths 0.10-0.91: a retired

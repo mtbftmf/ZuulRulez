@@ -9,7 +9,8 @@ judged blind. Python 3 stdlib only.
   grade   run the self-grading tasks (m5/tests/graded-tasks.json) and score them pass/fail with no
           judging: code runs against hidden tests, tool calls and JSON are compared to the expected
           value, answers and formats are checked by rule. Saves ~/llm-compare/<label>.graded.json, with
-          each reply's reasoning tail and a loop flag (the same passage 3+ times: [LOOP xN])
+          each reply's reasoning tail and a loop flag ([LOOP xN]: the same passage 4+ times in the reasoning,
+          or the same line 6+ times in the answer)
   grade-diff  compare two graded runs task by task and per category
 
   ~/bin/llm-compare.py run --label mlx  --url http://127.0.0.1:11234/v1
@@ -288,12 +289,34 @@ def loop_check(text, min_len=40, repeats=4):
     return None
 
 
+def answer_loop_check(text, repeats=6, min_len=30):
+    """A loop while writing shows in the answer, often inside code: the same non-trivial line `repeats`+ times,
+    or the answer's last 200 characters 4+ times in its last 20,000."""
+    if not text:
+        return None
+    counts = {}
+    for l in text.splitlines():
+        l = l.strip()
+        if len(l) >= min_len:
+            counts[l] = counts.get(l, 0) + 1
+    if counts:
+        top, n = max(counts.items(), key=lambda kv: kv[1])
+        if n >= repeats:
+            return {"repeats": n, "text": "answer: " + top[:110]}
+    tail = text[-20000:]
+    probe = tail[-200:]
+    if len(probe) == 200 and probe.strip() and tail.count(probe) >= 4:
+        return {"repeats": tail.count(probe), "text": "answer: " + probe[:110]}
+    return None
+
+
 def run_record(msg, verdict, why, dt, tok, finish):
     """One graded run as saved: verdict, timing, the visible answer, the reasoning's tail and a loop flag."""
     r = reasoning(msg)
     return {"verdict": verdict, "why": why, "seconds": round(dt, 1), "tokens": tok, "finish": finish,
             "answer": visible(msg)[:4000], "tool_calls": [[nm, ag] for nm, ag in tool_calls(msg)],
-            "reasoning_chars": len(r), "reasoning_tail": r[-1500:], "loop": loop_check(r),
+            "reasoning_chars": len(r), "reasoning_tail": r[-1500:], "loop": loop_check(r) or answer_loop_check(visible(msg)),
+            "answer_chars": len(visible(msg)),
             "prompt_tokens": LAST_USAGE.get("prompt_tokens")}
 
 
@@ -731,7 +754,63 @@ def gen_codebase(spec):
              "    assert isinstance(got, dict) and set(got) == set(want), ('keys', sorted(got))\n"
              "    bad = {k: (got[k], want[k]) for k in want if abs(float(got[k]) - want[k]) > 0.0005}\n"
              "    assert not bad, (order['region'], order['tier'], bad)\n")
-    return src, tests
+    return src, {"settle": tests, "write": _write_tests(cases)}
+
+
+def _br(x):
+    from decimal import Decimal, ROUND_HALF_EVEN
+    return float(Decimal(str(x)).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN))
+
+
+def _write_tests(cases):
+    """Hidden tests for long-write: the five functions of billing/invoice_tools.py, expected values computed
+    here from the planted rules."""
+    tax = {"DE": 0.19, "FR": 0.20, "NL": 0.21, "SE": 0.25, "IT": 0.22, "ES": 0.21}
+    orders = [o for o, _ in cases]
+    render = []
+    for o, w in cases:
+        rows = [f"{l['sku']} x{l['qty']} @ {l['unit_price']:.2f} = {_br(l['qty'] * l['unit_price']):.2f}" for l in o["lines"]]
+        rows += [f"Subtotal: {w['subtotal']:.2f}", f"Discount: -{w['discount']:.2f}", f"Shipping: {w['shipping']:.2f}",
+                 f"Tax: {w['tax']:.2f}", f"Total: {w['total']:.2f}"]
+        render.append("\n".join(rows))
+    refunds = []
+    for o in orders:
+        for l in o["lines"]:
+            amt = _br(l["qty"] * l["unit_price"])
+            refunds.append([l, o["region"], _br(amt + _br(amt * tax[o["region"]]))])
+    stmt = {}
+    for o, w in cases:
+        e = stmt.setdefault(o["region"], {"orders": 0, "total": 0.0})
+        e["orders"] += 1
+        e["total"] = _br(e["total"] + w["total"])
+    bad = [dict(orders[0], region="XX"), dict(orders[0], tier="diamond"), dict(orders[0], lines=[]),
+           dict(orders[0], lines=[{"sku": "Z", "qty": 0, "unit_price": 1.0}]),
+           dict(orders[0], lines=[{"sku": "Z", "qty": 1.5, "unit_price": 1.0}]),
+           dict(orders[0], lines=[{"sku": "Z", "qty": 1, "unit_price": -1.0}]), dict(orders[0], weight_kg=-0.1)]
+    return ("CASES = " + json.dumps(cases) + "\nRENDER = " + json.dumps(render) + "\nREFUNDS = " + json.dumps(refunds)
+            + "\nSTATEMENT = " + json.dumps(stmt) + "\nBAD = " + json.dumps(bad) + "\n"
+            "for (order, want), text in zip(CASES, RENDER):\n"
+            "    got = settle_invoice(order)\n"
+            "    bad = {k: (got.get(k), want[k]) for k in want if abs(float(got.get(k, 1e9)) - want[k]) > 0.0005}\n"
+            "    assert not bad and set(got) == set(want), ('settle_invoice', order['region'], bad or sorted(got))\n"
+            "    assert validate_order(order) is None, ('validate_order rejected a good order', order['region'])\n"
+            "    r = render_invoice(order)\n"
+            "    assert r == text, ('render_invoice', order['region'], r[:200])\n"
+            "for line, region, want in REFUNDS:\n"
+            "    got = refund_line(line, region)\n"
+            "    assert abs(got - want) <= 0.0005, ('refund_line', line['sku'], region, got, want)\n"
+            "got = statement([o for o, _ in CASES] + [CASES[0][0]])\n"
+            "want = dict(STATEMENT)\n"
+            "want['DE'] = {'orders': 2, 'total': round(STATEMENT['DE']['total'] * 2, 2)}\n"
+            "assert set(got) == set(want), ('statement regions', sorted(got))\n"
+            "for k in want:\n"
+            "    assert got[k]['orders'] == want[k]['orders'] and abs(got[k]['total'] - want[k]['total']) <= 0.0005, ('statement', k, got[k], want[k])\n"
+            "for i, b in enumerate(BAD):\n"
+            "    try:\n"
+            "        validate_order(b)\n"
+            "    except ValueError:\n"
+            "        continue\n"
+            "    raise AssertionError(('validate_order accepted bad order', i))\n")
 
 
 def prepare(task):
@@ -743,7 +822,7 @@ def prepare(task):
         src, tests = gen_codebase(task["generate"])
         t["prompt"] = (task["intro"] + "\n\n```python\n" + src + "```\n\n" + task["prompt"])
         if task["grade"]["type"] == "python":
-            t["grade"] = dict(task["grade"], tests=tests, prelude=src)
+            t["grade"] = dict(task["grade"], tests=tests[task["grade"].get("tests_key", "settle")], prelude=src)
         return t
     prompt, answer, _ = gen_haystack(task["generate"])
     t["prompt"] = prompt
@@ -1030,8 +1109,8 @@ def main():
                    help="base: 20 quick tasks (default); hard: 12 tasks meant to fail sometimes, incl. ~28K and ~100K-token "
                         "prompts; vision: 13 image tasks (charts, documents, screenshots, counting), needs a vision model; "
                         "chat: one 12-turn conversation (~19K-token log, three images), each turn graded; "
-                        "long: two tasks on one generated ~100K-token codebase (implement a function from rules spread "
-                        "through it, find a function still using a retired table)")
+                        "long: three tasks on one generated ~110K-token codebase (implement a function from rules spread "
+                        "through it, find a function still using a retired table, write a five-function module)")
     g.add_argument("--only", default="", help="task ids, categories or a tier, e.g. code or tools-2,json (any tier)")
     g.add_argument("--no-code", action="store_true", help="skip the code tasks (no model code is run)")
     g.add_argument("--extra", default="", help="JSON merged into each request")

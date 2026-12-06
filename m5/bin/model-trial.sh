@@ -25,7 +25,7 @@
 #   ENGINE=splash serves an MLX or GGUF folder with Splash (github.com/incoai/splash, Homebrew incoai/tap/splash).
 #   It needs DRAFT_REPO (its DFlash2 draft, e.g. RadixArk/Qwen4-35B-A3B-Dflash2) so the draft stays in ~/llm-trial;
 #   SPLASH_DATA_DIR points at ~/llm-trial/splash-data. If Splash was not installed, the trial installs it and
-#   uninstalls it (and the tap) afterwards.
+#   uninstalls it (and the tap) afterwards, unless KEEP=1.
 #   Same model on two engines:  KEEP=1 DRAFT_REPO=d/r model-trial.sh m/r, then ENGINE=mometal DRAFT_REPO=d/r model-trial.sh m/r
 # Settings (environment): TRIAL_PORT=11236  TRIAL_CTX=131072  HARD_RUNS=3  MTP=1 (0 = no --mtp)
 #   KEEP=1 keeps the download for another run   STOP_GEMMA=0 leaves Gemma running (watch memory)
@@ -34,7 +34,7 @@
 #   TRIAL_TESTS=bench runs llm-bench only (no grading); TRIAL_TESTS=vision runs only the vision tier (13 image
 #   tasks, VISION_RUNS=3 runs, no bench) and compares with VISION_BASELINE=gemma-vision; TRIAL_TESTS=chat runs only
 #   the 12-turn chat (CHAT_RUNS=3) against CHAT_BASELINE=mlx-26.12-chat; TRIAL_TESTS=full runs everything (bench,
-#   base, hard, vision, chat, long). TRIAL_TESTS=long runs the two ~100K-token codebase tasks (LONG_RUNS=3)
+#   base, hard, vision, chat, long). TRIAL_TESTS=long runs the three ~110K-token codebase tasks (LONG_RUNS=3)
 #   against LONG_BASELINE=mlx-26.12-long. Grade the baselines first, with both models up:
 #   llm-compare.py grade --label gemma-vision --url http://127.0.0.1:11235/v1 --model gemma-4-26b-a4b-it-qat --tier vision --runs 3
 #   llm-compare.py grade --label mlx-26.12-chat --url http://127.0.0.1:11234/v1 --tier chat --runs 3
@@ -130,6 +130,8 @@ cleanup() {
     echo "→ Uninstalling Splash (the trial installed it)"
     brew uninstall --formula splash >/dev/null 2>&1 || echo "  brew uninstall splash failed; remove it by hand"
     [[ "$SPLASH_TAPPED" == 1 ]] && { brew untap incoai/tap >/dev/null 2>&1 || true; }
+  elif [[ "$SPLASH_INSTALLED" == 1 ]]; then
+    echo "  kept Splash (KEEP=1); remove later with: brew uninstall --formula splash$([[ "$SPLASH_TAPPED" == 1 ]] && echo " && brew untap incoai/tap")"
   fi
   local d
   for d in "$DIR" "$DRAFT_DIR" "$([[ "$ENGINE" != mlx-serve ]] && echo "$SRC_DIR")" "$([[ "$ENGINE" == mometal ]] && echo "$CACHE_DIR")"; do
