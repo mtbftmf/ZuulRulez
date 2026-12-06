@@ -3,6 +3,16 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- UD-Q8_K_XL, second round. On mlx-serve 26.12.2 it does not load: the embedded llama.cpp picks the right engine
+  (arch qwen4exp, 2 shards) but stops at `unknown pre-tokenizer type: 'qwen4'`, so its llama.cpp predates Qwen4 GGUFs.
+  A repeat on Splash 1.7.7 + DFlash2 (run2): decode 118-126 tok/s, prefill 4,980 tok/s at 7.8K; base 19/20 (duration
+  parser); hard 31/36 again (116K lookup 3/3, multiplication 3/3, CSV 0/3 with unterminated string literals, DST 1/3,
+  one cap hit); vision 36/39 again (only the serial, as everywhere); 12-turn chat 33/36 (one run spent 8192 tokens on
+  the clock turn and the follow-up, no loop found); 110K long tier 8/9 (one refund rounded 74.72 vs 74.73). All 140
+  graded items: 127, against 132 in run 1 and 127 for the live 8-bit MLX on mlx-serve. Why: check whether 132 holds,
+  and whether production could serve the GGUF without Splash. Result: two-run mean 129.5 vs 127 is noise-sized; same
+  quality, Splash's drafter gives shorter tier times but ~8% lower 512-token decode (124 vs 135). Production stays on
+  the 8-bit MLX pack. The model-trial mlx-serve GGUF path is kept for a later mlx-serve with a newer llama.cpp.
 - unsloth/Qwen4-35B-A3B-GGUF UD-Q8_K_XL (2 parts, BF16 mmproj; 61 GB with the three projectors) on Splash 1.7.7 with the
   DFlash2 draft, the live 8-bit beside it (wired 84.2 GB), against the 8-bit MLX on mlx-serve: decode 120-129 vs 135
   tok/s, TTFT 80 vs 134 ms, prefill 4,983 vs 5,910 tok/s; base 20/20 both; hard 31/36 in 6.3 min vs 33/36 in 8.0 (DST
@@ -14,7 +24,7 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 - model-trial.sh: mlx-serve takes a GGUF repo too (26.12.2 serves GGUF with its embedded llama.cpp engine, MTP from the
   file's head or an mtp-*.gguf beside it; TRIAL_MLX_GGUF=1 adds its experimental --mlx-gguf), passing --mmproj only if
   that mlx-serve's --help has it, and no --mtp (an MLX flag). Why: run UD-Q8_K_XL on the production engine before any
-  move to Splash. Result: syntax-checked; argument selection tested with stand-ins; not yet run on the M5.
+  move to Splash. Result: syntax-checked; argument selection tested with stand-ins; on the M5 the engine is chosen correctly but the model does not load (next entry up).
 - Loop adapter trial (sliderforthewin/Looped-Qwen4-35B-A3B, mlx/default_t2 and default_t3: middle layers 12-27 run 2 or
   3 times a token; format mlx_serve_looped_qwen4_exp_v1), Splash 1.7.7, ddalcu 8-bit MLX + RadixArk DFlash2, effort
   high, all tiers, the live 8-bit Qwen4 beside it (wired 82-86 GB). No loop / 2 passes / 3 passes: decode 139 / 101 /
