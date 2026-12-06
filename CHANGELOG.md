@@ -3,6 +3,22 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- llm-compare.py grade `--tier vision`: 13 image tasks with mechanical checks (bar chart 2nd largest, line chart
+  minimum, invoice total from qty x price with the Amount column blank, receipt to JSON, which failing test matches a
+  commit in a terminal screenshot, switches off in a settings screen, top-memory PID in a process list, output of a
+  code screenshot, an exact serial number with 0/O and 1/l/I, counting blue circles among look-alikes, grid
+  position, an analog clock, a flowchart path). Images are PNGs in m5/tests/vision/ (128 KB in all) drawn from fixed
+  values by m5/tests/make-vision-images.py; a task's `image` is sent as an OpenAI `image_url` data URI. The answer
+  grader now strips backticks and quotes and accepts `any` (alternatives, e.g. 4:38 or 04:38). model-trial.sh
+  `TRIAL_TESTS=vision` (vision tier only, `VISION_RUNS=3`, diff against `VISION_BASELINE=gemma-vision`) and
+  `TRIAL_TESTS=full`. Why: step 1 of the single-model plan; dropping Gemma for Qwen4-35B-A3B needs evidence that
+  Qwen4 reads images at least as well, and no task tested vision. Result: tested against a stand-in server (13/13
+  with right answers, 9/13 with four altered); not yet run on the M5.
+- Recorded from the Dec 5-6 runs (Qwen4-35B-A3B, hard tier x3): Splash 1.7.7 with RadixArk/Qwen4-35B-A3B-Dflash2,
+  Flash loaded: decode 155-160 tok/s on 512 tokens (204-256 in other runs), prefill 5,232 tok/s at 7.8K, hard
+  30/36 in 4.5 min, wired 102.4 GB. DankAttn W8 pack, rerun after the opentelemetry pin, Flash unloaded: decode
+  83-101 tok/s, prefill 5,021 at 7.8K, hard 33/36, wired 48.7 GB. Splash cannot load Gemma, so a single-engine
+  stack on Splash means a single model.
 - mlx-serve 26.11.3 -> 26.12.2 with mlx-upgrade.sh (new PIDs, re-pinned, wired limit still 114688). Flash on 26.12.2:
   decode 92.7 tok/s, prefill 2,675 tok/s at 7.8K (2,590 before), base 60/60, hard 30/36 in 10.3 min (multiplication
   0/3 at the 8192 cap, DST 0/3); labels mlx-26.12 and mlx-26.12-hard are the new baselines.

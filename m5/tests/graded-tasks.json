@@ -1,5 +1,5 @@
 {
- "about": "Self-grading tasks for llm-compare.py grade. Every task has a mechanical pass/fail check, so two setups can be scored without reading the answers. Categories: code (the answer's Python runs against hidden tests in a sandbox), tools (the right tool call with the right arguments, or no call), json (JSON only, compared to the expected value), answer (a final 'ANSWER:' line), format (instruction following). Synthetic data only; nothing personal. Tasks with \"tier\": \"hard\" run only with --tier hard or all; they are meant to fail some of the time, so two setups can be ranked. Long-context prompts are generated from a seed (same text every run).",
+ "about": "Self-grading tasks for llm-compare.py grade. Every task has a mechanical pass/fail check, so two setups can be scored without reading the answers. Categories: code (the answer's Python runs against hidden tests in a sandbox), tools (the right tool call with the right arguments, or no call), json (JSON only, compared to the expected value), answer (a final 'ANSWER:' line), format (instruction following). Synthetic data only; nothing personal. Tasks with \"tier\": \"hard\" run only with --tier hard or all; they are meant to fail some of the time, so two setups can be ranked. Long-context prompts are generated from a seed (same text every run). Tasks with \"tier\": \"vision\" (--tier vision or all) send one PNG from m5/tests/vision/ with the prompt; the images are drawn by make-vision-images.py from fixed values (charts, an invoice, a receipt, screenshots, a serial label, counting, a grid, a clock, a flowchart) and need a vision model.",
  "tools": [
   {
    "type": "function",
@@ -607,6 +607,196 @@
     "type": "answer",
     "expect": 10,
     "tol": 0
+   }
+  },
+  {
+   "id": "vis-bar",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "bar chart, 2nd largest",
+   "image": "vision/bar-chart.png",
+   "prompt": "Which service handled the second-most requests? End with a final line 'ANSWER: <service name>'.",
+   "grade": {
+    "type": "answer",
+    "expect": {
+     "ci": "export"
+    }
+   }
+  },
+  {
+   "id": "vis-line",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "line chart minimum",
+   "image": "vision/line-chart.png",
+   "prompt": "In which month was the median latency lowest? End with a final line 'ANSWER: <month name in full>'.",
+   "grade": {
+    "type": "answer",
+    "expect": {
+     "ci": "october"
+    }
+   }
+  },
+  {
+   "id": "vis-invoice",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "invoice total",
+   "image": "vision/invoice.png",
+   "prompt": "The Amount column of this invoice is blank. Work out the invoice total: the sum of quantity × unit price over every line. End with a final line 'ANSWER: <number with two decimals>'.",
+   "grade": {
+    "type": "answer",
+    "expect": 684.03,
+    "tol": 0.001
+   }
+  },
+  {
+   "id": "vis-receipt",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "receipt to JSON",
+   "image": "vision/receipt.png",
+   "prompt": "Extract this receipt as JSON only, no code fence, with exactly these keys: vendor (string), date (YYYY-MM-DD), currency (ISO code), total (number), items (integer: the number of items bought, counting quantities).",
+   "grade": {
+    "type": "json",
+    "expect": {
+     "vendor": {
+      "ci": "cafe lindqvist"
+     },
+     "date": "2026-11-21",
+     "currency": "SEK",
+     "total": 169.12,
+     "items": 4
+    },
+    "tol": 0.001,
+    "exact_keys": true
+   }
+  },
+  {
+   "id": "vis-terminal",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "terminal: which test",
+   "image": "vision/terminal.png",
+   "prompt": "Which failing test most likely relates to the feature added in commit 77b0d13? End with a final line 'ANSWER: <test function name>'.",
+   "grade": {
+    "type": "answer",
+    "expect": {
+     "ci": "test_csv_quoting"
+    }
+   }
+  },
+  {
+   "id": "vis-settings",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "settings: switches off",
+   "image": "vision/settings.png",
+   "prompt": "How many of the switches in this settings screen are turned off? End with a final line 'ANSWER: <number>'.",
+   "grade": {
+    "type": "answer",
+    "expect": 3,
+    "tol": 0
+   }
+  },
+  {
+   "id": "vis-processes",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "process list: top memory",
+   "image": "vision/processes.png",
+   "prompt": "What is the PID of the process using the most memory? End with a final line 'ANSWER: <PID>'.",
+   "grade": {
+    "type": "answer",
+    "expect": 76687,
+    "tol": 0
+   }
+  },
+  {
+   "id": "vis-code",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "code screenshot: output",
+   "image": "vision/code.png",
+   "prompt": "What does this program print? End with a final line 'ANSWER: <value>'.",
+   "grade": {
+    "type": "answer",
+    "expect": 29,
+    "tol": 0
+   }
+  },
+  {
+   "id": "vis-serial",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "serial number, exact",
+   "image": "vision/serial.png",
+   "prompt": "Transcribe the serial number (S/N) on this label exactly, character for character, keeping case and hyphens. End with a final line 'ANSWER: <serial>'.",
+   "grade": {
+    "type": "answer",
+    "expect": "Q0O8-1lI7-B8S5-Z2"
+   }
+  },
+  {
+   "id": "vis-count",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "count blue circles",
+   "image": "vision/shapes.png",
+   "prompt": "How many blue circles are in this picture? Count only shapes that are both blue and circles. End with a final line 'ANSWER: <number>'.",
+   "grade": {
+    "type": "answer",
+    "expect": 11,
+    "tol": 0
+   }
+  },
+  {
+   "id": "vis-grid",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "grid: what is below",
+   "image": "vision/grid.png",
+   "prompt": "In this grid, what is directly below the red triangle? End with a final line 'ANSWER: <colour> <shape>'.",
+   "grade": {
+    "type": "answer",
+    "expect": {
+     "ci": "orange square"
+    }
+   }
+  },
+  {
+   "id": "vis-clock",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "read an analog clock",
+   "image": "vision/clock.png",
+   "prompt": "What time does this clock show? End with a final line 'ANSWER: <h:mm>'.",
+   "grade": {
+    "type": "answer",
+    "any": [
+     "4:38",
+     "04:38",
+     {
+      "ci": "4:38 pm"
+     },
+     {
+      "ci": "4:38 am"
+     }
+    ]
+   }
+  },
+  {
+   "id": "vis-flow",
+   "tier": "vision",
+   "cat": "vision",
+   "title": "follow a flowchart",
+   "image": "vision/flowchart.png",
+   "prompt": "Follow this flowchart for an order totalling €320 from a new customer, shipping to Norway (outside the EU). In which box does it end? End with a final line 'ANSWER: <box text>'.",
+   "grade": {
+    "type": "answer",
+    "expect": {
+     "ci": "customs check"
+    }
    }
   }
  ]

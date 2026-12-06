@@ -18,6 +18,7 @@ judged blind. Python 3 stdlib only.
   ~/bin/llm-compare.py grade --label mlx-26.11.2 --url http://127.0.0.1:11234/v1 --runs 3
   ~/bin/llm-compare.py grade --label gemma --url http://127.0.0.1:11235/v1 --model gemma-4-26b-a4b-it-qat
   ~/bin/llm-compare.py grade --label mlx-26.11.2-hard --url http://127.0.0.1:11234/v1 --tier hard --runs 3
+  ~/bin/llm-compare.py grade --label gemma-vision --url http://127.0.0.1:11235/v1 --model gemma-4-26b-a4b-it-qat --tier vision --runs 3
   ~/bin/llm-compare.py grade-diff mlx-26.11.2 splash-1.7.1
 
 Graded code runs the model's Python in a child process: on macOS inside sandbox-exec (no network,
@@ -31,7 +32,7 @@ rewritten GGUF template defaults to medium, so both setups think at medium. Reas
 in the report, only the answers; speed and token counts stay hidden until Reveal.
 Results stay in ~/llm-compare (never commit them: answers may contain personal context).
 """
-import argparse, html, json, os, random, re, shutil, statistics, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import argparse, base64, html, json, os, random, re, shutil, statistics, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 DEFAULT_PROMPTS = os.path.join(HERE, "..", "tests", "quality-prompts.md")
@@ -396,10 +397,10 @@ def grade_one(task, msg, no_code):
         lines = [m.strip() for m in re.findall(r"(?im)^\s*\**\s*ANSWER\s*\**\s*:\s*\**(.+?)\**\s*$", text)]
         if not lines:
             return "fail", "no 'ANSWER:' line"
-        got = lines[-1].rstrip(".")
+        got = lines[-1].rstrip(".").strip("`'\" ")
         if g.get("digits"):
             got = re.sub(r"[^\d]", "", got)
-        ok = match(g["expect"], got, g.get("tol", 1e-6))
+        ok = any(match(e, got, g.get("tol", 1e-6)) for e in g.get("any", [g.get("expect")]))
         return ("pass" if ok else "fail", f"ANSWER: {got[:60]}")
     if t == "format":
         body = text.strip()
@@ -545,6 +546,19 @@ def run_chain(url, base, task, timeout, no_code):
     return "fail", "too many turns", secs, toks, "turns", msg
 
 
+def user_content(task, tasks_path):
+    """The user message: plain text, or text plus the task's image as a data URI (OpenAI image_url part)."""
+    if not task.get("image"):
+        return task["prompt"]
+    img = os.path.join(os.path.dirname(os.path.realpath(os.path.expanduser(tasks_path))), task["image"])
+    try:
+        data = base64.b64encode(open(img, "rb").read()).decode()
+    except FileNotFoundError:
+        sys.exit(f"{task['id']}: image not found: {img}")
+    return [{"type": "text", "text": task["prompt"]},
+            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}}]
+
+
 def load_tasks(path):
     try:
         d = json.load(open(os.path.expanduser(path), encoding="utf-8"))
@@ -581,7 +595,7 @@ def cmd_grade(a):
         for n in range(a.runs):
             body = {"model": a.model, "max_tokens": a.max_tokens, "temperature": 1.0, "top_p": 0.95, "top_k": 20,
                     "chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": a.effort},
-                    "messages": [{"role": "user", "content": t["prompt"]}], **extra}
+                    "messages": [{"role": "user", "content": user_content(t, a.tasks)}], **extra}
             if t["cat"] in ("tools", "hard-tools"):
                 body["tools"] = tools
             try:
@@ -692,8 +706,9 @@ def main():
     g.add_argument("--max-tokens", type=int, default=8192)
     g.add_argument("--timeout", type=int, default=900, help="seconds per request")
     g.add_argument("--runs", type=int, default=1, help="repeat each task N times (temperature 1.0 is noisy)")
-    g.add_argument("--tier", default="base", choices=["base", "hard", "all"],
-                   help="base: 20 quick tasks (default); hard: 12 tasks meant to fail sometimes, incl. ~28K and ~100K-token prompts")
+    g.add_argument("--tier", default="base", choices=["base", "hard", "vision", "all"],
+                   help="base: 20 quick tasks (default); hard: 12 tasks meant to fail sometimes, incl. ~28K and ~100K-token "
+                        "prompts; vision: 13 image tasks (charts, documents, screenshots, counting), needs a vision model")
     g.add_argument("--only", default="", help="task ids, categories or a tier, e.g. code or tools-2,json (any tier)")
     g.add_argument("--no-code", action="store_true", help="skip the code tasks (no model code is run)")
     g.add_argument("--extra", default="", help="JSON merged into each request")
