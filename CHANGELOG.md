@@ -3,6 +3,10 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-06
+- model-trial.sh: MTP draft heads shipped beside a GGUF (`mtp-*.gguf`, `*-mtp.gguf`) are not counted as targets.
+  Why: OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF ships `mtp-Qwen4-35B-A3B-Uncensored-Q8_0.gguf`, which
+  `*Q8_0*` also matched, and the trial stopped at "several GGUF targets" after the 58 GB download (kept with
+  KEEP=1). Result: tested with a stand-in repo holding both files: the model is the one target.
 - model-trial.sh `TRIAL_INCLUDE` (space-separated globs, one `hf download --include` per pattern, since hf and
   huggingface-cli parse repeated --include differently) and GGUF on Splash: a repo holding one GGUF target is served
   with `--model-dir <file>` and its BF16, F16 or F32 mmproj with `--mmproj` (Splash takes no Q8_0 projector for

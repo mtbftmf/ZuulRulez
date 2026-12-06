@@ -166,12 +166,14 @@ else
 fi
 du -sh "$DIR" | sed 's/^/  /'
 GGUF=""; MMPROJ=""
-if [[ -n "$(find "$DIR" -name '*.gguf' ! -iname '*mmproj*' -print -quit 2>/dev/null)" ]]; then
+# Not targets: vision projectors (mmproj-*) and MTP draft heads shipped beside the model (mtp-*; Splash drafts with DFlash2)
+gguf_targets() { find "$DIR" -name '*.gguf' ! -iname '*mmproj*' ! -iname 'mtp-*' ! -iname '*-mtp.gguf' "$@"; }
+if [[ -n "$(gguf_targets -print -quit 2>/dev/null)" ]]; then
   [[ "$ENGINE" == splash ]] || die "$REPO is a GGUF repo: only ENGINE=splash serves GGUF"
-  targets=$(find "$DIR" -name '*.gguf' ! -iname '*mmproj*' | sed -E 's/-[0-9]{5}-of-[0-9]{5}\.gguf$/.gguf/' | sort -u)
+  targets=$(gguf_targets | sed -E 's/-[0-9]{5}-of-[0-9]{5}\.gguf$/.gguf/' | sort -u)
   [[ $(wc -l <<<"$targets") -eq 1 ]] || die "several GGUF targets in $(tilde "$DIR"); pick one with TRIAL_INCLUDE (e.g. \"*Q8_0* *mmproj*\"):
 $(sed "s|$HOME|~|; s/^/  /" <<<"$targets")"
-  GGUF=$(find "$DIR" -name '*.gguf' ! -iname '*mmproj*' | sort | head -1)
+  GGUF=$(gguf_targets | sort | head -1)
   for want in bf16 f16 f32; do
     MMPROJ=$(find "$DIR" -iname '*mmproj*.gguf' -iname "*$want*" | sort | head -1)
     [[ -n "$MMPROJ" ]] && break
