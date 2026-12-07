@@ -2,16 +2,23 @@
 """
 make-vision-images.py — draws the images for the vision tier of graded-tasks.json into m5/tests/vision/.
 The PNGs are committed, so this only needs to run to change them: python3 make-vision-images.py
+
+Scratch copies for a one-off check (nothing in the repo changes): --out DIR writes the images there plus
+DIR/graded-tasks.json holding only their tasks; --only picks drawing functions; --scale N draws serial() at N x
+(needs --out). Example, the serial label at 2x, then grade it on the live server:
+  python3 make-vision-images.py --only serial --scale 2 --out ~/llm-trial/serial-2x
+  llm-compare.py grade --tasks ~/llm-trial/serial-2x/graded-tasks.json --tier vision --label serial-2x ...
 Needs Pillow and the DejaVu fonts (pip install pillow; on macOS pass --font-dir to a folder holding
 DejaVuSans.ttf, DejaVuSans-Bold.ttf and DejaVuSansMono.ttf). Everything is drawn from fixed values,
 so the answers in graded-tasks.json stay true; print_answers() lists them for a check after a change.
 """
-import argparse, math, os, random
+import argparse, json, math, os, random
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 OUT = os.path.join(HERE, "vision")
 FONT_DIR = "/usr/share/fonts/truetype/dejavu"
+SCALE = 1                                                    # serial() only; set by --scale
 INK, GRID, BG = (30, 30, 30), (215, 215, 215), (255, 255, 255)
 BLUE, RED, GREEN, ORANGE, PURPLE, GREY = (52, 101, 164), (204, 51, 51), (60, 150, 70), (230, 140, 30), (130, 80, 160), (120, 120, 120)
 
@@ -204,23 +211,24 @@ def code_shot():
 
 
 def serial():
+    k = SCALE                                                # 1 for the committed image; --scale for a scratch copy
     sn = "Q0O8-1lI7-B8S5-Z2"
-    img = Image.new("RGB", (700, 300), (236, 236, 236)); d = ImageDraw.Draw(img)
-    d.rounded_rectangle([30, 30, 670, 270], 10, fill=BG, outline=GREY, width=2)
-    d.text((60, 55), "MODEL  M5-STUDIO-RACK", font=font(20, "bold"), fill=INK)
-    d.text((60, 100), "S/N", font=font(16), fill=GREY)
-    f = font(34, "mono")
-    d.text((60, 122), sn, font=f, fill=INK)
+    img = Image.new("RGB", (700 * k, 300 * k), (236, 236, 236)); d = ImageDraw.Draw(img)
+    d.rounded_rectangle([30 * k, 30 * k, 670 * k, 270 * k], 10 * k, fill=BG, outline=GREY, width=2 * k)
+    d.text((60 * k, 55 * k), "MODEL  M5-STUDIO-RACK", font=font(20 * k, "bold"), fill=INK)
+    d.text((60 * k, 100 * k), "S/N", font=font(16 * k), fill=GREY)
+    f = font(34 * k, "mono")
+    d.text((60 * k, 122 * k), sn, font=f, fill=INK)
     # DejaVu Sans Mono's 0 has no dot or slash (it has no alternate either), so 0 and O differ only in width.
     # Slash every zero, as real serial plates do; 1, l and I are already distinct in this font.
     for i, ch in enumerate(sn):
         if ch == "0":
-            l, t, r, b = d.textbbox((60 + d.textlength(sn[:i], font=f), 122), "0", font=f)
-            d.line([(l + 3, b - 4), (r - 3, t + 4)], fill=INK, width=3)
-    d.text((60, 190), "Made in 2026  ·  100–240 V ~ 50/60 Hz  ·  4.2 A", font=font(16), fill=GREY)
+            l, t, r, b = d.textbbox((60 * k + d.textlength(sn[:i], font=f), 122 * k), "0", font=f)
+            d.line([(l + 3 * k, b - 4 * k), (r - 3 * k, t + 4 * k)], fill=INK, width=3 * k)
+    d.text((60 * k, 190 * k), "Made in 2026  ·  100–240 V ~ 50/60 Hz  ·  4.2 A", font=font(16 * k), fill=GREY)
     for i in range(46):                                      # a barcode-ish strip, decorative
         w = (i * 7) % 3 + 1
-        d.rectangle([440 + i * 4.5, 225, 440 + i * 4.5 + w, 255], fill=INK)
+        d.rectangle([(440 + i * 4.5) * k, 225 * k, (440 + i * 4.5 + w) * k, 255 * k], fill=INK)
     save(img, "serial.png")
     return {"vis-serial": sn}
 
@@ -333,17 +341,40 @@ def flowchart():
 
 
 def main():
-    global FONT_DIR
+    global FONT_DIR, OUT, SCALE
+    drawers = (bar_chart, line_chart, invoice, receipt, terminal, settings, processes, code_shot, serial,
+               shapes_count, grid, clock, flowchart)
+    names = {fn.__name__: fn for fn in drawers}
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--font-dir", default=FONT_DIR)
-    FONT_DIR = ap.parse_args().font_dir
+    ap.add_argument("--out", default="", help="scratch folder for the images and a matching graded-tasks.json")
+    ap.add_argument("--only", default="", help="comma-separated drawing functions, e.g. serial,clock")
+    ap.add_argument("--scale", type=int, default=1, choices=range(1, 5), help="draw serial() at N x (needs --out)")
+    a = ap.parse_args()
+    FONT_DIR, SCALE = a.font_dir, a.scale
+    if a.scale != 1 and not a.out:
+        ap.error("--scale would change the committed serial.png; add --out DIR for a scratch copy")
+    picked = [x.strip() for x in a.only.split(",") if x.strip()]
+    unknown = [x for x in picked if x not in names]
+    if unknown:
+        ap.error(f"unknown --only {', '.join(unknown)}; choose from {', '.join(names)}")
+    if a.out:
+        OUT = os.path.realpath(os.path.expanduser(a.out))
     os.makedirs(OUT, exist_ok=True)
     answers = {}
-    for fn in (bar_chart, line_chart, invoice, receipt, terminal, settings, processes, code_shot, serial,
-               shapes_count, grid, clock, flowchart):
+    for fn in ([names[x] for x in picked] or drawers):
         answers.update(fn())
     for k, v in answers.items():
         print(f"{k:15} {v}")
+    if a.out:                                               # tasks for the images just drawn, paths next to them
+        with open(os.path.join(HERE, "graded-tasks.json"), encoding="utf-8") as f:
+            spec = json.load(f)
+        tasks = [dict(t, image=os.path.basename(t["image"])) for t in spec["tasks"] if t.get("id") in answers]
+        path = os.path.join(OUT, "graded-tasks.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"about": f"scratch copy (scale {SCALE}) from make-vision-images.py", "tools": [],
+                       "tasks": tasks}, f, indent=1)
+        print(f"Wrote {len(tasks)} task(s) and their images to {OUT}")
 
 
 if __name__ == "__main__":

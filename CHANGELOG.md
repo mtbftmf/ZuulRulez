@@ -3,6 +3,14 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-07
+- `make-vision-images.py`: `--out DIR` writes scratch copies plus `DIR/graded-tasks.json` holding only their tasks
+  (image paths next to them, so `llm-compare.py grade --tasks DIR/graded-tasks.json` grades them); `--only` picks
+  drawing functions; `--scale N` (1-4) draws `serial()` at N x and needs `--out`, so the committed image cannot change
+  by accident. Why: the slashed-zero image still scored 0/3 on the live 8-bit (vision 36/39 again): every run answered
+  "Q008", reading the plain O as a zero too, and one run also wrote "1li7". A 2x copy checks whether the misses come
+  from resolution (~20 px glyphs) or from the model's prior. Result: with no options the 13 committed PNGs regenerate
+  byte-identical; `--out` at scale 1 gives the same 13 images; the 2x serial (1400x600) loads through
+  `llm-compare.py`'s image path; `--scale` without `--out` and an unknown `--only` name are refused.
 - Vision task `vis-serial` redrawn: every 0 in the serial now carries a slash (drawn over DejaVu Sans Mono's zero,
   which has no dotted or slashed form, not even as an OpenType alternate). Answer, prompt and grading unchanged.
   Why: every model so far scored 0/3, each reading the O in "Q0O8" as a zero; the two glyphs differed only in width,
