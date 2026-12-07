@@ -2,6 +2,14 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-07
+- Commit trailer: the Attribution line now reads `Qwen4-35B-A3B 8-bit (deep analysis, routing & quick response)`
+  (`m5/docs/CONTEXT.md`, Commit / security rules; the attribution note under the published-copy corrections records
+  both periods and now says "trailers, where present"). Why: since Dec 6 qwen4 mode serves every route, so the old line
+  credited Flash-Next and Gemma 4 for work they no longer do; commits before Oct 16 carry no trailers. Result: this
+  commit is the first with the new line; earlier commits keep theirs (history is forward-only). The local commit-msg
+  hook checks only that the pair is present and that no session URL appears, so it needs no change.
+
 ## 2026-12-06
 - Personal system prompt rules (`m5/config/owui-prompt-lines.example.json`; the live copy is `~/.config/owui-prompt-lines.json`):
   the LLM stack line describes qwen4 mode (one model, Qwen4-35B-A3B at :11234; Auto thinking off for quick replies, high or

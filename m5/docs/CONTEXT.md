@@ -290,10 +290,11 @@ totals are reliable. Do not publish per-family figures.
 - Hook "115 GB of model weights on disk": wrong noun and wrong units. 115 GB is model FILES from
   du -shL (GiB) ≈ 85 GB weights + 30 GB n-gram table. du reports GiB; safetensors sums are
   decimal. The shipped post uses the corrected wording.
-- Post-copy attribution reads "(Claude)". Commit trailers name the model that wrote each commit, so the
-  history holds several: Claude Opus 5.5 (Oct 16 to Nov 4, and from Nov 17), Claude Sonnet 4.6 (Nov 5 to
-  Nov 9), Claude Sonnet 5.5 (Nov 10 to Nov 14), "Claude (live-session)" (Nov 15). Published attribution
-  follows the same record; do not restate one model for all of it.
+- Post-copy attribution reads "(Claude)". Commit trailers, where present, name the model that wrote each commit,
+  so the history holds several: Claude Opus 5.5 (Oct 16 to Nov 4, and from Nov 17), Claude Sonnet 4.6 (Nov 5 to
+  Nov 9), Claude Sonnet 5.5 (Nov 10 to Nov 14), "Claude (live-session)" (Nov 15). The Attribution line named
+  Flash-Next and Gemma 4 26B-A4B QAT from Nov 15 to Dec 6 and Qwen4-35B-A3B 8-bit from Dec 7 (qwen4 mode).
+  Published attribution follows the same record; do not restate one model for all of it.
 
 **Per-token read estimate:**
 - 2.36B routed experts + ~3.1B always-read (attn, shared, hyper, router) ≈ **~5.4B per forward pass**
@@ -374,11 +375,14 @@ Source: `~/open-webui-data/vector_db/chroma.sqlite3` join query
 - **Changes arrive as `git format-patch` files** (owner runs `git am --3way`, then `git push`). Review findings are
   fixed inside the patch and a replacement is re-issued; never in-terminal vi edits or shell heredocs. Replaces the
   Python-patcher and vi-only rules as of 2026-11-17.
-- Attribution on every commit (trailer pair since Nov 15; no session URL, no chat links):
+- Attribution on every commit (trailer pair since Nov 15; no session URL, no chat links). The Attribution line
+  names the local models in production when the commit is made; since Dec 7 (qwen4 mode):
   ```
   Co-Authored: <model that wrote the commit>
-  Attribution: Flash-Next (deep analysis), Gemma 4 26B-A4B QAT (routing & quick response)
+  Attribution: Qwen4-35B-A3B 8-bit (deep analysis, routing & quick response)
   ```
+  Nov 15 to Dec 6 (classic mode) it read `Flash-Next (deep analysis), Gemma 4 26B-A4B QAT (routing & quick
+  response)`. If `llm-stack.py classic` goes back into production, switch the line back in the same commit.
 
 ---
 
