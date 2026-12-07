@@ -204,17 +204,25 @@ def code_shot():
 
 
 def serial():
+    sn = "Q0O8-1lI7-B8S5-Z2"
     img = Image.new("RGB", (700, 300), (236, 236, 236)); d = ImageDraw.Draw(img)
     d.rounded_rectangle([30, 30, 670, 270], 10, fill=BG, outline=GREY, width=2)
     d.text((60, 55), "MODEL  M5-STUDIO-RACK", font=font(20, "bold"), fill=INK)
     d.text((60, 100), "S/N", font=font(16), fill=GREY)
-    d.text((60, 122), "Q0O8-1lI7-B8S5-Z2", font=font(34, "mono"), fill=INK)
+    f = font(34, "mono")
+    d.text((60, 122), sn, font=f, fill=INK)
+    # DejaVu Sans Mono's 0 has no dot or slash (it has no alternate either), so 0 and O differ only in width.
+    # Slash every zero, as real serial plates do; 1, l and I are already distinct in this font.
+    for i, ch in enumerate(sn):
+        if ch == "0":
+            l, t, r, b = d.textbbox((60 + d.textlength(sn[:i], font=f), 122), "0", font=f)
+            d.line([(l + 3, b - 4), (r - 3, t + 4)], fill=INK, width=3)
     d.text((60, 190), "Made in 2026  ·  100–240 V ~ 50/60 Hz  ·  4.2 A", font=font(16), fill=GREY)
     for i in range(46):                                      # a barcode-ish strip, decorative
         w = (i * 7) % 3 + 1
         d.rectangle([440 + i * 4.5, 225, 440 + i * 4.5 + w, 255], fill=INK)
     save(img, "serial.png")
-    return {"vis-serial": "Q0O8-1lI7-B8S5-Z2"}
+    return {"vis-serial": sn}
 
 
 # ---------------------------------------------------------------- scenes and diagrams

@@ -3,6 +3,12 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-07
+- Vision task `vis-serial` redrawn: every 0 in the serial now carries a slash (drawn over DejaVu Sans Mono's zero,
+  which has no dotted or slashed form, not even as an OpenType alternate). Answer, prompt and grading unchanged.
+  Why: every model so far scored 0/3, each reading the O in "Q0O8" as a zero; the two glyphs differed only in width,
+  so the task measured the font, not the model. Result: `make-vision-images.py` regenerates only `serial.png` (the
+  other 12 images are byte-identical). `vis-serial` scores from before this commit are not comparable with later
+  ones; vision-tier totals may rise by up to 3. A model that answers with "Ø" for the slashed zero is still wrong.
 - `owui-prompt-lines.py`: a rule's "prefix" may be a list (any of them matches), and a rule whose replacement
   line does not start with one of its prefixes is refused with a hint. The example rules file's UI rule is now
   `"prefix": ["- UI:", "- API:"]`. Why: the rule matched "- API:" but wrote a "- UI:" line, so after the first
