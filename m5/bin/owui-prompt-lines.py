@@ -9,10 +9,12 @@ instead (Settings → General → System Prompt, stored as ui.system in your use
 
 Rules file (JSON, default ~/.config/owui-prompt-lines.json; keep it out of the repo if it holds a
 LAN address). Each rule replaces the first line whose text, after leading spaces, starts with "prefix" and
-deletes later duplicates; "line": null deletes every matching line:
+deletes later duplicates; "line": null deletes every matching line. "prefix" may be a list: any of them matches,
+which renames a line (list the new prefix first, then the old ones). A replacement line must start with one of
+its rule's prefixes, or the rule could never match its own output again and later runs would skip that line:
   [
-    {"prefix": "- Scripts:", "line": "- Scripts: ~/bin/ holds the stack scripts ..."},
-    {"prefix": "- API:",     "line": "- UI: http://host:8080 (Open WebUI, LAN)"}
+    {"prefix": "- Scripts:",          "line": "- Scripts: ~/bin/ holds the stack scripts ..."},
+    {"prefix": ["- UI:", "- API:"],   "line": "- UI: http://host:8080 (Open WebUI, LAN)"}
   ]
 Example: m5/config/owui-prompt-lines.example.json
 
@@ -51,12 +53,24 @@ def load_rules(path):
     if not isinstance(rules, list) or not rules:
         sys.exit("rules file must be a non-empty JSON list")
     for i, r in enumerate(rules):
-        if not isinstance(r, dict) or not str(r.get("prefix", "")).strip() or "line" not in r \
+        p = r.get("prefix") if isinstance(r, dict) else None
+        prefixes = p if isinstance(p, list) else [p]
+        if not prefixes or not all(isinstance(x, str) and x.strip() for x in prefixes) or "line" not in r \
                 or not (r["line"] is None or isinstance(r["line"], str)):
-            sys.exit(f"rule {i + 1}: needs a non-empty \"prefix\" and a \"line\" (string or null)")
+            sys.exit(f"rule {i + 1}: needs a non-empty \"prefix\" (string or list of strings) and a \"line\" "
+                     "(string or null)")
         if r["line"] is not None and "\n" in r["line"]:
             sys.exit(f"rule {i + 1}: \"line\" must be a single line")
+        if r["line"] is not None and not any(r["line"].lstrip().startswith(x) for x in prefixes):
+            sys.exit(f"rule {i + 1}: \"line\" does not start with its prefix {prefixes[0]!r}, so after one run the rule "
+                     f"matches nothing. Use \"prefix\": [\"<new prefix>\", {prefixes[0]!r}] to rename a line.")
+        r["prefixes"], r["prefix"] = prefixes, " | ".join(prefixes)
     return rules
+
+
+def matches(rule, line):
+    stripped = line.lstrip()
+    return any(stripped.startswith(x) for x in rule["prefixes"])
 
 
 def rewrite(prompt, rules):
@@ -64,8 +78,7 @@ def rewrite(prompt, rules):
     The first matching line of a rule is replaced; later matches of the same rule are removed."""
     out, changes, used = [], [], set()
     for line in prompt.split("\n"):
-        stripped = line.lstrip()
-        rule = next((r for r in rules if stripped.startswith(r["prefix"])), None)
+        rule = next((r for r in rules if matches(r, line)), None)
         if rule is None:
             out.append(line)
             continue
@@ -102,7 +115,7 @@ def user_prompt(token, rules, apply):
         sys.exit("your personal system prompt (Settings → General → System Prompt) is empty")
     new_prompt, changes = rewrite(prompt, rules)
     for r in rules:
-        n = sum(1 for l in prompt.split("\n") if l.lstrip().startswith(r["prefix"]))
+        n = sum(1 for l in prompt.split("\n") if matches(r, l))
         print(f"  {n:3}  {r['prefix']}")
     if not changes:
         print("\nYour personal system prompt already matches the rules.")
@@ -171,7 +184,7 @@ def main():
         if not isinstance(prompt, str) or not prompt:
             continue
         for r in rules:
-            if any(l.lstrip().startswith(r["prefix"]) for l in prompt.split("\n")):
+            if any(matches(r, l) for l in prompt.split("\n")):
                 seen[r["prefix"]] += 1
         new_prompt, changes = rewrite(prompt, rules)
         if not changes:

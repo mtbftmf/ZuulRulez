@@ -3,6 +3,13 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-07
+- `owui-prompt-lines.py`: a rule's "prefix" may be a list (any of them matches), and a rule whose replacement
+  line does not start with one of its prefixes is refused with a hint. The example rules file's UI rule is now
+  `"prefix": ["- UI:", "- API:"]`. Why: the rule matched "- API:" but wrote a "- UI:" line, so after the first
+  apply it matched nothing and the UI line could never be updated again. Result: tested against a stub Open WebUI API: the old rules file is refused with the hint; the new rule
+  renames a stray "- API:" line in a persona, drops a later duplicate in the personal prompt and keeps the "- UI:"
+  line under management; re-runs report nothing to change; a non-string prefix is refused; other settings and
+  persona params untouched. The live `~/.config/owui-prompt-lines.json` needs the same prefix change.
 - Commit trailer: the Attribution line now reads `Qwen4-35B-A3B 8-bit (deep analysis, routing & quick response)`
   (`m5/docs/CONTEXT.md`, Commit / security rules; the attribution note under the published-copy corrections records
   both periods and now says "trailers, where present"). Why: since Dec 6 qwen4 mode serves every route, so the old line

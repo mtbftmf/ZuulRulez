@@ -1,5 +1,5 @@
 [
   {"prefix": "- LLM stack:", "line": "- LLM stack: Open WebUI with one local model since Dec 6, 2026: Qwen4-35B-A3B (ID qwen4-35b-a3b, 8-bit MLX, vision included) on mlx-serve at http://127.0.0.1:11234/v1, local only. \"Auto\" sends quick replies with thinking off and the rest at high or xhigh effort; Qwen4-* personas think at high. The older Flash-Next + Gemma 4 pair is stopped and hidden (llm-stack.py classic brings it back)."},
-  {"prefix": "- API:", "line": "- UI: http://YOUR-MAC-LAN-ADDRESS:8080 (Open WebUI, LAN)"},
+  {"prefix": ["- UI:", "- API:"], "line": "- UI: http://YOUR-MAC-LAN-ADDRESS:8080 (Open WebUI, LAN)"},
   {"prefix": "- Scripts:", "line": "- Scripts: ~/bin/ holds the stack scripts (llm-stack.py, flash-up.sh, flash-down.sh, llm-bench.py, llm-compare.py, model-trial.sh, owui-*.sh, owui-*.py; links into ~/ZuulRulez/m5/bin) | ~/scripts/ holds other scripts | Python venv: ~/open-webui-venv"}
 ]
