@@ -3,6 +3,12 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-07
+- `vis-serial` at 2x (1400x600 scratch copy from `make-vision-images.py --only serial --scale 2`, graded on the live
+  8-bit, effort high, 3 runs): 0/3, "Q008-1lI7-B8S5-Z2" every run; every other character right, including 1, l and I.
+  System profile: the graded row's misses add the serial number. Why: check whether the 1x misses came from glyph size
+  or from the model. Result: the model reads the slashed zero right and the plain O next to it as a zero too, at both
+  sizes, so the cause is the model's own reading (probably a prior that serials are digits), not resolution. The
+  committed 1x image stays; `vis-serial` remains a fair task that no setup has passed yet.
 - `make-vision-images.py`: `--out DIR` writes scratch copies plus `DIR/graded-tasks.json` holding only their tasks
   (image paths next to them, so `llm-compare.py grade --tasks DIR/graded-tasks.json` grades them); `--only` picks
   drawing functions; `--scale N` (1-4) draws `serial()` at N x and needs `--out`, so the committed image cannot change
