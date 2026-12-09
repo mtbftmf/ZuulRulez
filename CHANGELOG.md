@@ -2,6 +2,17 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-09
+- Splash 1.8.0 trial (stopped during the chat tier): the live ddalcu 8-bit MLX pack (linked, not re-downloaded) with
+  Inco's new DFlash2 draft (incoai/Qwen4-35B-A3B-DFlash2), effort high, the live server beside it (wired 87.2 GB). Decode
+  136-148 tok/s on 512 tokens (1.7.7 with RadixArk's draft: 139; live mlx-serve: 135), TTFT 65 ms, prefill 5,474 tok/s
+  at 7.8K (1.7.7: 5,020; live 5,910). Base 19/20 (Luhn); hard 29/36 (multiplication 1/3 with two cap hits, DST 1/3, CSV
+  1/3, ~116K lookup 2/3); vision 36/39. The ~116K miss was a thinking loop: the "staffing note" line x6 to the 8192
+  cap, the same line the uncensored Q8_0 looped on under Splash 1.7.7. Two loops on Splash at ~116K, none in four
+  mlx-serve runs of that task family. Why: the release claims +16.5% Qwen4 agent decode and lower long-chat TTFT.
+  Result: no decode gain on this pack and these prompts, hard tier no better; option C (Splash in production) stays
+  off. Release figures were for a 4-bit GGUF on an M5 Pro with greedy agent replays.
+
 ## 2026-12-07
 - `vis-serial` at 2x (1400x600 scratch copy from `make-vision-images.py --only serial --scale 2`, graded on the live
   8-bit, effort high, 3 runs): 0/3, "Q008-1lI7-B8S5-Z2" every run; every other character right, including 1, l and I.
