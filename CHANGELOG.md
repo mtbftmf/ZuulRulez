@@ -10,6 +10,10 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   plist as well as an already-loaded label; documented `xattr -c` after
   install. Recorded 9 unmanaged canary entries and the 15-entry
   PROTECTED_SERVICES list.
+- docs/m5-max-post-os-update-verification.md — added a pointer to
+  os-update-canary-handoff.md as the current gating procedure. Why: two
+  docs describing the same procedure with different baselines is how stale
+  numbers get followed. Kept the file for its measured results.
 
 ## 2026-12-09
 - Splash 1.8.0 trial (stopped during the chat tier): the live ddalcu 8-bit MLX pack (linked, not re-downloaded) with
