@@ -271,9 +271,10 @@ Recorded so they are not mistaken for drift.
   dropped. The script protects it, so nothing re-applies it. Recorded and
   closed.
 - **RemoveMacAI.** A configuration profile that is the primary Siri and
-  Apple Intelligence removal layer, separate from the toggle. It stalled
-  the 27.2 download on the Studio; 27.2.1 installed with it present on both
-  machines, so removing it before an update is precautionary, not required.
+  Apple Intelligence removal layer, separate from the toggle. Leave it in
+  place through updates. It stalled the 27.2 download on the Studio once;
+  27.2.1 installed on both machines with it present, and that was a
+  one-off, not a pattern. Do not remove it as a precaution.
 - **`com.apple.mobileassetd` and `com.apple.analyticsd`.** Script-managed
   and flagged HIGH_RISK. Do not disable them by hand.
 
@@ -365,10 +366,13 @@ Expected. `launchctl disable` prevents future spawns; it does not stop an
 already-loaded one. `mobileassetd` and `Siri AI.app` were both observed
 running on the canary while disabled. This is not drift. Check `status`.
 
-### Update stalls with RemoveMacAI present
+### Update stalls
 
-`sudo /usr/local/bin/macos-service-toggle.sh off`, update, then `on`
-again. `com.apple.mobileassetd` is part of how macOS fetches update assets.
+Check whether the download actually started before suspecting anything.
+RemoveMacAI stalled the 27.2 download once on the Studio; 27.2.1 installed
+fine with it present. If a stall recurs, test by removing the profile and
+re-running the update, then restore it either way. Do not remove it
+preemptively.
 
 ### `40-verify.sh` fails after an update
 
