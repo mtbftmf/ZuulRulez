@@ -3,6 +3,10 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-14
+- docs/os-update-canary-handoff.md — RemoveMacAI stays in place through
+  updates. Why: it stalled the 27.2 download once on the Studio; 27.2.1
+  installed on both hosts with it present. The previous framing implied a
+  precautionary removal that has not been needed since.
 - docs/os-update-canary-handoff.md — measured update-gating procedure for
   the M5 Max Studio with the MBP as canary. Both hosts at 63 managed
   entries after syncing the canary to the 2026-10-31 toggle and 2026-11-10
