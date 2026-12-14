@@ -2,6 +2,15 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-14
+- docs/os-update-canary-handoff.md — measured update-gating procedure for
+  the M5 Max Studio with the MBP as canary. Both hosts at 63 managed
+  entries after syncing the canary to the 2026-10-31 toggle and 2026-11-10
+  reassert. Found launchd returns `Bootstrap failed: 5` for a quarantined
+  plist as well as an already-loaded label; documented `xattr -c` after
+  install. Recorded 9 unmanaged canary entries and the 15-entry
+  PROTECTED_SERVICES list.
+
 ## 2026-12-09
 - Splash 1.8.0 trial (stopped during the chat tier): the live ddalcu 8-bit MLX pack (linked, not re-downloaded) with
   Inco's new DFlash2 draft (incoai/Qwen4-35B-A3B-DFlash2), effort high, the live server beside it (wired 87.2 GB). Decode
