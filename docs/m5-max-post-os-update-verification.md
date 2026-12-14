@@ -2,6 +2,8 @@
 
 Scope: the M5 Max Mac Studio (128 GB) and its canary, the M3 Pro MBP. Since 2026-10-28 the generic Gemma 4 builds use the same hardening (RemoveMacAI plus `macos-service-toggle.sh` and its reassert LaunchDaemon), applied after the build verifies; see `gemma/docs/rebuild-runbook.md` phase H. The update order and lessons below apply to them too.
 
+> **Superseded for gating.** `docs/os-update-canary-handoff.md` (2026-12-14) is the current canary/production update procedure, with measured baselines for both hosts. This file is kept for the post-update verification results and the update-order lessons.
+
 | Machine | User (uid) | Role |
 |---|---|---|
 | M5 Max Mac Studio, 128 GB | ewagner (503) | Open WebUI, mlx-serve (Flash and Gemma; LM Studio until Nov 3) |
