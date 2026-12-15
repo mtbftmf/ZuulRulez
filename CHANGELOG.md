@@ -49,6 +49,11 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   26C62 wiped the gui domain with reassert logging 0 FAILED; the old gate
   wording would have failed a healthy machine.
 
+- docs/os-update-canary-handoff.md — section 8 step 1 made `on`
+  unconditional after an update. Why: it read as a conditional fix for
+  `unknown` entries, but the gui domain is wiped on every measured update;
+  `on` is the normal path, not an exception.
+
 ## 2026-12-14
 - docs/os-update-canary-handoff.md — RemoveMacAI stays in place through
   updates. Why: it stalled the 27.2 download once on the Studio; 27.2.1

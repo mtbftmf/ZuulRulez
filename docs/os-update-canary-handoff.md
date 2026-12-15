@@ -246,8 +246,10 @@ on this build is not a failure. A new `DRIFTED` entry after `on` is.
 
 ## 8. Post-update, both machines
 
-1. Run `status` on each. Re-run `on` for any entry reading `unknown` or
-   showing `DRIFTED`.
+1. Run `sudo macos-service-toggle.sh on` on each, then `status`. The gui
+   domain is wiped by every update (measured on 27.2.1 and 26C62), so `on`
+   is unconditional, not a fix for a specific failure. Gate: the `status`
+   grep of `DRIFTED|unknown` returns 0.
 2. Confirm the daemon is loaded and ran:
 
 ```bash
