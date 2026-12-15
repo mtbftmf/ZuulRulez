@@ -54,6 +54,11 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   `unknown` entries, but the gui domain is wiped on every measured update;
   `on` is the normal path, not an exception.
 
+- docs/os-update-canary-handoff.md — corrected the Chrome Local Network
+  fix: the helper (Aperitif.app) needs its own toggle, not just Chrome.
+  Why: toggling Chrome alone did not restore LAN access on the Studio after
+  its update; the helper is what makes the connections.
+
 ## 2026-12-14
 - docs/os-update-canary-handoff.md — RemoveMacAI stays in place through
   updates. Why: it stalled the 27.2 download once on the Studio; 27.2.1

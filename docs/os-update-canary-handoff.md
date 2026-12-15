@@ -425,8 +425,11 @@ SKIPs on 26C62 (`siri.morphunassetsupdaterd`, `coretelephony`, `avconferenced`,
 `healthd`, `gamemode`, and others) are labels that do not exist on this build.
 The script handles them; they are not failures.
 
-Side effect, not hardening-related: the update reset Chrome's Local Network
-permission on the MBP. Symptom was `ERR_NAME_NOT_RESOLVED` /
-`ERR_ADDRESS_UNREACHABLE` for local IPs in Chrome only; curl and Safari were
-fine. Fix: System Settings → Privacy & Security → Local Network → toggle
-Google Chrome off and on. Expect this after every major update.
+Side effect, not hardening-related: the update reset the Local Network
+permission for Chrome **and its privileged helper**. Symptom was
+`ERR_NAME_NOT_RESOLVED` / `ERR_ADDRESS_UNREACHABLE` for local IPs in Chrome
+only; curl and Safari were fine. Toggling Google Chrome alone is not
+enough — the helper (`Aperitif.app`) is what actually makes the LAN
+connections, and it needs its own toggle. Fix: System Settings → Privacy &
+Security → Local Network → enable both "Google Chrome" and "Google Chrome
+Helper (Aperitif.app)". Expect this after every major update.
