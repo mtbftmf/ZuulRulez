@@ -31,13 +31,23 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   and ~3.30). The 4-bit trials of Dec 6 ran without MTP (unsloth added a head to that repo on Dec 7), so their
   114-115 tok/s is plain decode, about 7% above the 8-bit with MTP off.
 
-## 2026-12-15
 - docs/os-update-canary-handoff.md — section 14, measured update runs;
   recorded the 26C62 canary result. Why: second measured update confirms the
   promotion gate is `on` + status 0, not a clean reassert log — the gui domain
   is wiped both times. RemoveMacAI survived with 12 payloads; the 9 unmanaged
   entries stayed disabled. Also logged the Chrome Local Network permission
   reset as a recurring post-update side effect.
+
+- docs/os-update-canary-handoff.md — section 14, measured update runs;
+  recorded the 26C62 canary result. Why: second measured update confirms the
+  promotion gate is `on` + status 0, not a clean reassert log — the gui domain
+  is wiped both times. RemoveMacAI survived with 12 payloads; the 9 unmanaged
+  entries stayed disabled. Also logged the Chrome Local Network permission
+  reset as a recurring post-update side effect.
+- docs/os-update-canary-handoff.md — section 7 promotion gate rewritten:
+  the gate is post-`on` status 0, not the boot-time reassert log. Why:
+  26C62 wiped the gui domain with reassert logging 0 FAILED; the old gate
+  wording would have failed a healthy machine.
 
 ## 2026-12-14
 - docs/os-update-canary-handoff.md — RemoveMacAI stays in place through

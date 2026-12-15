@@ -221,9 +221,10 @@ sudo /usr/local/bin/macos-service-toggle.sh status | grep -c DRIFTED
 ## 7. Promotion gate
 
 The Studio takes the update only when the canary, after installing it and
-rebooting, shows:
+rebooting, **and after re-running `sudo macos-service-toggle.sh on`**,
+shows:
 
-- every managed entry `[still disabled]`, `DRIFTED` count 0;
+- `status` grep of `DRIFTED|unknown` returns 0;
 - the reassert log shows a run timestamped after the reboot, with 0
   `FAILED` scoped to that run;
 - `com.apple.siri.context.service` still disabled in `user/<uid>`;
@@ -232,7 +233,16 @@ rebooting, shows:
 - no swap activity under model load;
 - System Settings, printing, audio, and file sharing behave normally.
 
-An entry reading `not found` is not a failure. A new `DRIFTED` entry is.
+**The reassert log is not the gate.** Both measured updates (27.2.1, 26C62)
+wiped the gui domain and left 51 entries reading `unknown/not found`, even
+when reassert logged 0 FAILED at boot. Reassert restores what it can at
+boot; the gui domain needs a manual `on`. Section 14 has the measurements.
+
+Run order after an update: reboot, `on`, then `status`. Judge the machine by
+the post-`on` status, not by the boot-time reassert log.
+
+An entry reading `not found` for a label the SKIP list shows as not present
+on this build is not a failure. A new `DRIFTED` entry after `on` is.
 
 ## 8. Post-update, both machines
 
