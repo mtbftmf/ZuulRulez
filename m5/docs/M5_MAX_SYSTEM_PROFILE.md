@@ -17,13 +17,16 @@ brings back Flash-Next + Gemma (the sections below Current mode) in about a minu
 | Item | Setting |
 | --- | --- |
 | Model | Qwen4-35B-A3B, MLX pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit` (57 GB, 8-bit throughout, 8-bit MTP head, vision included), identifier `qwen4-35b-a3b` |
-| Files | `~/.mlx-serve/packs/Qwen4-35B-A3B-MLX-Serve-8bit`, linked as `~/.mlx-serve/models/qwen4-35b-a3b`. Fallback `pack 4bit` (`unsloth/Qwen4-35B-A3B-MLX-4bit`, 33 GB) kept beside it until the 8-bit has run 1-2 weeks |
+| Files | `~/.mlx-serve/packs/Qwen4-35B-A3B-MLX-Serve-8bit`, linked as `~/.mlx-serve/models/qwen4-35b-a3b`. The 4-bit fallback pack (`unsloth/Qwen4-35B-A3B-MLX-4bit`) was deleted Dec 10; Flash and Gemma weights stay in the Hugging Face cache for classic mode |
+| MTP head | `model-mtp.safetensors` (8-bit g64): Qwen's Dec 7 update via ddalcu `9b3ef1d4`, live since Dec 10. Depth adaptive (no `--mtp-max-depth`). Acceptance is only in the log's `[spec-stats] mode=mtp` lines (`drafted`, `accepts`, `attempts`; `depth=` is the planner's ceiling); `/metrics.json` has no acceptance counters |
 | Engine | mlx-serve 26.12.2, Homebrew tap `ddalcu/mlx-serve`, `brew pin`ned |
 | Server | `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve-qwen4` (template `m5/launchd/qwen4/`): `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. Flash and Gemma agents `launchctl disable`d |
 | Logs | `~/.mlx-serve/logs/mlx-serve-11234.log`, `~/Library/Logs/mlx-serve-qwen4.log` |
 | Auto Router | v1.6.0: quick route thinking off (`FAST_KWARGS {"enable_thinking": false}`), strong `high` cap 16384, deep `xhigh` cap 32768; task model `qwen4-35b-a3b` (thinking off) |
 | Personas | Qwen4-* (8, cloned from Flash-*, effort medium -> high, IT-Deep xhigh); Flash-* and Gemma-* hidden |
 | Measured (Dec 6, effort high) | decode 135 tok/s on 512 tokens, TTFT 134 ms, prefill 5,910 tok/s @ 7.8K; wired ~40 GB idle |
+| Measured (Dec 15, `llm-bench.py` label `qwen4-ref`) | decode 132.8 tok/s, TTFT 134 ms; prefill 5,905 / 5,674 / 5,513 / 5,310 tok/s at 7.8K / 32K / 64K / 121K; decode 160 / 142 / 124 at 32K / 64K / 121K; 2 requests at once 83.8 each, 164.4 total; wired ~45 GB idle, 51.4 GB peak at 121K, no swap |
+| MTP on vs off (Dec 15, same prompt, `enable_mtp` per request) | 1.18x on a short prompt (125.9 vs 107.0 tok/s), about 1.1-1.36x at 123.5K tokens; old vs new head the same day 136.1 vs 134.5 tok/s. Temperature-0 output with MTP on differs from MTP off (float order in batched verification) |
 | Graded (140 items: base 20, hard 36, vision 39, 12-turn chat 36, ~110K code 9) | 127 and 129 in two runs. Same set: unsloth MLX 4-bit 120; unsloth UD-Q8_K_XL GGUF on Splash 132 / 127. Misses: the ~116K lookup among near-identical lines 3 of 6, the clock image deep in the chat, and the serial number every run (reads "Q0O8" as "Q008" even with slashed zeros and at 2x size) |
 | Backups | classic router valves, task model and replaced router code in `~/.config/macllm-stack/`; Open WebUI DB before the switch: `~/open-webui-data/webui-pre-qwen4-20261206-1220.db` |
 

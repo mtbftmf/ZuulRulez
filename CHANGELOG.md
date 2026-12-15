@@ -2,6 +2,27 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-15
+- Measurements after the Dec 10 MTP head swap, recorded in the README (qwen4 Measured) and the system profile. Live
+  server, mlx-serve 26.12.2, new head. (1) `llm-bench.py` reference, label `qwen4-ref` (`--mem --sweep
+  32000,64000,120000 --streams 2`): gen decode 132.8 tok/s, TTFT 134 ms, prefill 5,905 @ 7.8K / 5,674 @ 32K / 5,513 @
+  64K / 5,310 @ 121K (TTFT 22.9 s), decode 160 / 142 / 124 at those depths, 2 streams 83.8 each / 164.4 total, peak
+  wired 51.4 GB, no swap. (2) MTP on vs off, same prompt alternated per request with `enable_mtp`, 512 tokens,
+  thinking off: short prompt 125.9 vs 107.0 tok/s (1.18x); 123.5K-token prompt 116-131 (temp 0) and 97-114 (temp
+  0.6) vs ~96 (about 1.1-1.36x); prefix-cache hits do not hurt MTP; once, at temp 0.6, the adaptive controller switched
+  MTP off mid-request (`runtime_disabled true`). (3) Base-tier A/B of the two heads re-checked against the log (20
+  decodes each, found by matching totals): attempts 2,703 vs 1,786, drafted per attempt 2.06 vs 3.39, per-draft 69.7%
+  vs 68.3%, accepted per attempt 1.44 vs 2.32. (4) Determinism at temp 0: MTP off gives identical text across requests;
+  MTP on gives identical text across requests but not the same text as MTP off. Why: the Dec 10 entry left the
+  head's speed open and inferred the mechanism. Result: MTP is worth ~1.18x short and holds at ~120K, so no
+  `--max-mtp-ctx`; the new head is neutral on speed because its gain is entirely deeper drafting at flat per-draft
+  acceptance, which costs what fewer verify rounds save. Corrections to the Dec 10 entry (moved into date order
+  above, text unchanged): "answers cannot change" holds for the distribution only, since batched verification
+  changes float order and flips near-tie greedy picks; `depth=` in `[spec-stats]` is the planner's ceiling (6 on
+  every decode), not the depth used; drafts per attempt from the log are 2.06 and 3.39 (the entry estimated ~2.07
+  and ~3.30). The 4-bit trials of Dec 6 ran without MTP (unsloth added a head to that repo on Dec 7), so their
+  114-115 tok/s is plain decode, about 7% above the 8-bit with MTP off.
+
 ## 2026-12-14
 - docs/os-update-canary-handoff.md — RemoveMacAI stays in place through
   updates. Why: it stalled the 27.2 download once on the Studio; 27.2.1
@@ -18,6 +39,10 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   os-update-canary-handoff.md as the current gating procedure. Why: two
   docs describing the same procedure with different baselines is how stale
   numbers get followed. Kept the file for its measured results.
+
+## 2026-12-10
+- mtp: live pack model-mtp.safetensors updated to ddalcu 9b3ef1d4 (Qwen e45bb95, MTP only; heads archived at ~/.mlx-serve/mtp-heads/{new-9f37796b,old-0830ee0f}). Why: upstream MTP weight refresh; answers cannot change, only speed. Result: base 19/20, per-draft flat 69.7%, accepted/round 1.44→2.30 (drafts/round ~2.07→~3.30, depth 6); same-day decode A/B old 136.1 vs new 134.5 tok/s (−1.2%, noise). No measured gain; new head kept (official ddalcu content, MTP-only). Went live without trial gate; open item 2 and Dec 12 graft fallback closed.
+- pack: deleted ~/.mlx-serve/packs/Qwen4-35B-A3B-MLX-4bit (33 GB). Why: 8-bit live since Dec 6, observation window closed early on user decision. Result: used space 459→428 GiB (~31 GiB freed); production symlink and classic-mode packs untouched.
 
 ## 2026-12-09
 - Splash 1.8.0 trial (stopped during the chat tier): the live ddalcu 8-bit MLX pack (linked, not re-downloaded) with
@@ -715,6 +740,3 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 2026-10-27 docs: add docs/m5-max-post-os-update-verification.md (macOS 27.2 MBP canary pass, M5 Max upgrade checklist, com.apple.watchdogd mislabel fix, volume-owner update gate). Why: record canary results and toggle-script lessons before upgrading the M5 Max; service tooling stays M5/canary-only, out of generic Gemma builds. Result: docs only; no runtime or model change.
 2026-10-27 docs: update docs/m5-max-post-os-update-verification.md for the M5 Max macOS 27.2 (26B123) install. Why: RemoveMacAI's MobileAsset payload stalled the update at ~27.71% (remove the profile before macOS updates, reinstall after); record the volume owner (mach5), missing LinguisticData asset as the Settings search lead, MBP reboot fixing inbound AirDrop (stale key, -6727), GPU limit 114688. Result: docs only; no runtime or model change.
 - 2026-11-28 — system profile: throughput era split. All prior decode figures (Flash 93.5/88.3@28K, Gemma 142.4) qualified as mlx-serve <=26.11.2 era. 26.11.3 (2026-11-25) solo llm-probe repro: prose 86.6-95.2, code/reasoning 122.3-134.1. fls peak 137.78 accepted as first-day 26.11.3; g4 peak 152.03 flagged unverified pending solo repro - November model testing contaminated endpoint-keyed peak attribution; schema 4 model-stamp recorded as open item.
-
-2026-12-10 mtp: live pack model-mtp.safetensors updated to ddalcu 9b3ef1d4 (Qwen e45bb95, MTP only; heads archived at ~/.mlx-serve/mtp-heads/{new-9f37796b,old-0830ee0f}). Why: upstream MTP weight refresh; answers cannot change, only speed. Result: base 19/20, per-draft flat 69.7%, accepted/round 1.44→2.30 (drafts/round ~2.07→~3.30, depth 6); same-day decode A/B old 136.1 vs new 134.5 tok/s (−1.2%, noise). No measured gain; new head kept (official ddalcu content, MTP-only). Went live without trial gate; open item 2 and Dec 12 graft fallback closed.
-2026-12-10 pack: deleted ~/.mlx-serve/packs/Qwen4-35B-A3B-MLX-4bit (33 GB). Why: 8-bit live since Dec 6, observation window closed early on user decision. Result: used space 459→428 GiB (~31 GiB freed); production symlink and classic-mode packs untouched.
