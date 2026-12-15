@@ -385,3 +385,36 @@ Expected. `/etc/hosts` was rewritten. Re-run `telemetry`.
 - The nine unmanaged canary entries are not adopted into the script.
 - The canary's pristine idle snapshot was not taken; the recorded baseline
   has apps open and Spotlight indexing.
+
+
+## 14. Measured update runs
+
+### 2026-12-15 — canary, build 26C62
+
+The MBP took the update first. Gate passed after one manual re-apply.
+
+| Check | Result |
+|---|---|
+| Build | 26C62 |
+| Reassert at boot | Ran twice (10:13:42, 10:31:13), 0 FAILED |
+| gui/502 after update | Wiped: 51 entries `unknown/not found`; 12 survived (11 system + 1 user) |
+| After `sudo macos-service-toggle.sh on` | All 63 re-applied and verified |
+| `status` grep DRIFTED/unknown | 0 |
+| RemoveMacAI | Survived: 12 payloads, installationDate 2026-10-27 unchanged |
+| 9 unmanaged entries | Still disabled; nothing re-enabled them |
+
+**The gate is `on` + status 0, not the reassert log.** Reassert ran clean at
+boot and the gui domain was still wiped. On both measured updates (27.2.1 and
+26C62) the post-update procedure is: reboot, run `on`, then
+`status | grep -cE 'DRIFTED|unknown'` expecting 0. A clean reassert log does
+not mean the gui domain survived.
+
+SKIPs on 26C62 (`siri.morphunassetsupdaterd`, `coretelephony`, `avconferenced`,
+`healthd`, `gamemode`, and others) are labels that do not exist on this build.
+The script handles them; they are not failures.
+
+Side effect, not hardening-related: the update reset Chrome's Local Network
+permission on the MBP. Symptom was `ERR_NAME_NOT_RESOLVED` /
+`ERR_ADDRESS_UNREACHABLE` for local IPs in Chrome only; curl and Safari were
+fine. Fix: System Settings → Privacy & Security → Local Network → toggle
+Google Chrome off and on. Expect this after every major update.
