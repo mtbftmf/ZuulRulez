@@ -3,6 +3,14 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-15
+- Qwen4 GGUF on mlx-serve, retried with `model-trial.sh` (unsloth/Qwen4-35B-A3B-GGUF, UD-Q8_K_XL + mmproj, trial port,
+  production untouched): 26.12.2 with `TRIAL_MLX_GGUF=1` (`--mlx-gguf`) fails at `MISSING WEIGHT:
+  language_model.model.layers.3.self_attn.k_proj.scales` after reporting the file as "4-bit affine quant"; 26.12.4 (release
+  binary via `SERVE_BIN`) fails the same way on that path and with `unknown pre-tokenizer type: 'qwen4'` on its default
+  llama.cpp engine. README (trial row, upgrade notes) and system profile ("Not used") updated. Why: the 26.12.2 notes say
+  unsloth's Qwen4 GGUF sets load with `--mlx-gguf`, and 26.12.3/26.12.4 suggest that path when a Qwen4 GGUF fails. Result:
+  no mlx-serve build loads this GGUF yet; UD-Q8_K_XL still runs only on Splash. The mixed quant keeps some attention
+  tensors unquantized, which the MLX loader does not expect.
 - Measurements after the Dec 10 MTP head swap, recorded in the README (qwen4 Measured) and the system profile. Live
   server, mlx-serve 26.12.2, new head. (1) `llm-bench.py` reference, label `qwen4-ref` (`--mem --sweep
   32000,64000,120000 --streams 2`): gen decode 132.8 tok/s, TTFT 134 ms, prefill 5,905 @ 7.8K / 5,674 @ 32K / 5,513 @

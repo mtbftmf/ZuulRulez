@@ -30,8 +30,9 @@ brings back Flash-Next + Gemma (the sections below Current mode) in about a minu
 | Graded (140 items: base 20, hard 36, vision 39, 12-turn chat 36, ~110K code 9) | 127 and 129 in two runs. Same set: unsloth MLX 4-bit 120; unsloth UD-Q8_K_XL GGUF on Splash 132 / 127. Misses: the ~116K lookup among near-identical lines 3 of 6, the clock image deep in the chat, and the serial number every run (reads "Q0O8" as "Q008" even with slashed zeros and at 2x size) |
 | Backups | classic router valves, task model and replaced router code in `~/.config/macllm-stack/`; Open WebUI DB before the switch: `~/open-webui-data/webui-pre-qwen4-20261206-1220.db` |
 
-Not used: mlx-serve 26.12.2 serves GGUF through an embedded llama.cpp, but that build cannot load Qwen4
-GGUFs (`unknown pre-tokenizer type: 'qwen4'`). Splash's loop adapter cost 27-42% decode for small
+Not used: Qwen4 GGUFs on mlx-serve. Dec 15, unsloth's UD-Q8_K_XL on 26.12.2 and 26.12.4: the embedded
+llama.cpp stops at `unknown pre-tokenizer type: 'qwen4'`; the experimental MLX path (`--mlx-gguf`) reads the mixed
+quant as uniform 4-bit and stops at `MISSING WEIGHT: language_model.model.layers.3.self_attn.k_proj.scales`. Splash's loop adapter cost 27-42% decode for small
 gains on hard reasoning (Dec 6).
 
 ## Model and engine (classic mode)
