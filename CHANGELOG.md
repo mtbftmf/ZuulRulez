@@ -2,6 +2,22 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-20
+- Thinking budget for image turns, tested and not adopted. mlx-serve 26.12.2 has a server-wide `--reasoning-budget`
+  (would also cap deep xhigh) and honours a per-request `reasoning_budget_tokens` in the request body; probe with a
+  200-token budget on the multiplication prompt: thinking stopped early, answer given, finish `stop`. Ignored (ran
+  to the 6000 cap like the baseline): `reasoning_budget`, `thinking_budget`, and both inside `chat_template_kwargs`.
+  Live server, effort high, `llm-compare.py --extra '{"reasoning_budget_tokens": 4096}'`, 3 runs: vision 36/39 (same
+  as unbudgeted run2; standalone images never needed more than ~2.5K thinking tokens); 12-turn chat 26/36 vs 32/36, no
+  cap hits, 2.1 vs 4.3 min. The clock image deep in the chat used the whole budget and answered 4:37, 5:38, 4:37
+  (0/3), and the wrong time carried into the turns that recall it (minutes, clock hour, final summary); unbudgeted,
+  that turn passed 1/3 with one wrong answer and one cap hit, and the cap hit cost fewer later turns. MTP depth:
+  `--mtp-min-depth` / `--mtp-max-depth` exist (default adaptive, an expected-value planner up to 8 on M5-class chips;
+  equal values pin one depth); not pinned, since the Dec 15 measurements found MTP worth ~1.18x with the planner as is.
+  Why: a suggestion to cap thinking on image turns and to pin MTP depth for 5-8%. Result: a budget bounds latency but
+  turns long-chat image stalls into wrong answers; Auto already sends images with thinking off, so nothing changed.
+  `reasoning_budget_tokens` is noted for the router if a real stall shows up in daily use.
+
 ## 2026-12-15
 - Qwen4 GGUF on mlx-serve, retried with `model-trial.sh` (unsloth/Qwen4-35B-A3B-GGUF, UD-Q8_K_XL + mmproj, trial port,
   production untouched): 26.12.2 with `TRIAL_MLX_GGUF=1` (`--mlx-gguf`) fails at `MISSING WEIGHT:
