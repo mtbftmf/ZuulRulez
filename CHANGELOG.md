@@ -2,6 +2,12 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-21
+- model-trial.sh: `TRIAL_TESTS=only` runs llm-bench, then only the tasks in `TRIAL_ONLY` (default `hard-ctx-100k`, the
+  ~116K lookup) `ONLY_RUNS` times (default 6), compared with `ONLY_BASELINE` when set. Why: a 15-minute check of
+  Splash 1.8.2 for the ~116K thinking loop seen twice on Splash (1.7.7, 1.8.0) without a full 40-minute trial.
+  Result: syntax and option checks pass here; the Splash run follows in the next entry.
+
 ## 2026-12-20
 - Thinking budget for image turns, tested and not adopted. mlx-serve 26.12.2 has a server-wide `--reasoning-budget`
   (would also cap deep xhigh) and honours a per-request `reasoning_budget_tokens` in the request body; probe with a

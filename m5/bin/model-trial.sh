@@ -48,6 +48,8 @@
 #   llm-compare.py grade --label mlx-26.12-long --url http://127.0.0.1:11234/v1 --tier long --runs 3
 #   Every graded run flags thinking loops ([LOOP xN]) and saves each reply's reasoning tail.
 #   TRIAL_SWEEP=32768 adds a long-prompt prefill sweep
+#   TRIAL_TESTS=only runs llm-bench, then only the tasks in TRIAL_ONLY (default hard-ctx-100k, the ~116K lookup)
+#   ONLY_RUNS=6 times, compared with ONLY_BASELINE if set (a label graded with the same --only and --runs)
 #   TRIAL_TAG=metal3 is appended to the result labels, for A/B runs of the same model and engine
 #   Other variables (e.g. MOMETAL_DISABLE_METAL4=1) reach the server unchanged
 # Remove a kept download:  ~/bin/model-trial.sh --remove <name>   (names are listed in ~/llm-trial)
@@ -71,6 +73,7 @@ TRIAL_INCLUDE="${TRIAL_INCLUDE:-}"; TRIAL_LOOP_REPO="${TRIAL_LOOP_REPO:-}"; TRIA
 TRIAL_LOOP_MATCH="${TRIAL_LOOP_MATCH:-}"; TRIAL_TESTS="${TRIAL_TESTS:-all}"; VISION_RUNS="${VISION_RUNS:-3}"; VISION_BASELINE="${VISION_BASELINE:-gemma-vision}";
 CHAT_RUNS="${CHAT_RUNS:-3}"; CHAT_BASELINE="${CHAT_BASELINE:-mlx-26.12-chat}";
 LONG_RUNS="${LONG_RUNS:-3}"; LONG_BASELINE="${LONG_BASELINE:-mlx-26.12-long}"; TRIAL_SWEEP="${TRIAL_SWEEP:-}"; TRIAL_TAG="${TRIAL_TAG:-}"
+TRIAL_ONLY="${TRIAL_ONLY:-hard-ctx-100k}"; ONLY_RUNS="${ONLY_RUNS:-6}"; ONLY_BASELINE="${ONLY_BASELINE:-}"
 
 die() { echo "error: $*" >&2; exit 1; }
 tilde() { local s="$1" t='~'; echo "${s//"$HOME"/$t}"; }
@@ -86,7 +89,8 @@ case "$ENGINE" in mlx-serve|mometal|dankattn|splash) ;; *) die "ENGINE must be m
 [[ "$ENGINE" != splash || -n "$DRAFT_REPO" ]] || die "ENGINE=splash needs DRAFT_REPO (e.g. RadixArk/Qwen4-35B-A3B-Dflash2)"
 [[ -z "$TRIAL_LOOP_REPO" || "$ENGINE" == splash ]] || die "TRIAL_LOOP_REPO needs ENGINE=splash (--loop-adapter)"
 [[ -n "$TRIAL_EFFORT" ]] || { [[ "$ENGINE" == dankattn ]] && TRIAL_EFFORT=high || TRIAL_EFFORT=medium; }
-case "$TRIAL_TESTS" in all|bench|vision|chat|long|full) ;; *) die "TRIAL_TESTS must be all, bench, vision, chat, long or full";; esac
+case "$TRIAL_TESTS" in all|bench|vision|chat|long|full|only) ;; *) die "TRIAL_TESTS must be all, bench, vision, chat, long, full or only";; esac
+[[ "$ONLY_RUNS" =~ ^[1-9][0-9]*$ ]] || die "ONLY_RUNS must be a positive number"
 [[ -z "$TRIAL_SWEEP" || "$TRIAL_SWEEP" =~ ^[0-9,]+$ ]] || die "TRIAL_SWEEP must be token counts, e.g. 32768"
 [[ -z "$TRIAL_TAG" || "$TRIAL_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "TRIAL_TAG: letters, digits, . _ - only"
 [[ -z "$DRAFT_REPO" || ( "$DRAFT_REPO" == */* && "$DRAFT_REPO" != *" "* ) ]] || die "DRAFT_REPO must be owner/repo"
@@ -342,6 +346,15 @@ BENCH=(--model "$ID" --url "$URL/v1" --label "$LABEL")
 [[ -n "$TRIAL_SWEEP" ]] && BENCH+=(--sweep "$TRIAL_SWEEP")
 python3 "$BIN/llm-bench.py" "${BENCH[@]}" | grep -E 'run [0-9]|Share|llm-bench v2'
 if [[ "$TRIAL_TESTS" == bench ]]; then echo "✓ bench-only trial of $REPO on $ENGINE done"; exit 0; fi
+if [[ "$TRIAL_TESTS" == only ]]; then
+  echo "→ grade, only $TRIAL_ONLY ($ONLY_RUNS runs)"
+  python3 "$BIN/llm-compare.py" grade --label "$LABEL-only" --url "$URL/v1" --model "$ID" --effort "$TRIAL_EFFORT" \
+    --only "$TRIAL_ONLY" --runs "$ONLY_RUNS"
+  if [[ -n "$ONLY_BASELINE" && -f "$HOME/llm-compare/$ONLY_BASELINE.graded.json" ]]; then
+    echo "→ against $ONLY_BASELINE"; python3 "$BIN/llm-compare.py" grade-diff "$ONLY_BASELINE" "$LABEL-only"
+  fi
+  echo "✓ focused trial of $REPO on $ENGINE done"; exit 0
+fi
 echo "→ grade, base tier (1 run)"
 python3 "$BIN/llm-compare.py" grade --label "$LABEL" --url "$URL/v1" --model "$ID" --effort "$TRIAL_EFFORT" | grep -E 'FAIL|LOOP|passed|Saved'
 echo "→ grade, hard tier ($HARD_RUNS runs)"
