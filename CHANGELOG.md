@@ -3,6 +3,17 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-21
+- Focused Splash check with `TRIAL_TESTS=only` (brew installed Splash 1.9.1, newer than the 1.8.2 notes that prompted
+  it): live 8-bit pack linked, Inco DFlash2 draft, effort high, trial port beside the live server (wired 88.0 GB).
+  llm-bench: decode 150-164 tok/s on 512 tokens (live mlx-serve ~133), TTFT 50 ms (134), prefill 6,672 tok/s at
+  7.8K (5,905). The ~116K lookup 6 times each, back to back: live mlx-serve 6/6, no loops; Splash 5/6, one thinking
+  loop (`"maintenance: badge reader 97 at the ghent office"` x13 to the 8192 cap). Splash at ~116K now: a loop on
+  1.7.7 (uncensored Q8_0), 1.8.0 (8-bit MLX) and 1.9.1 (8-bit MLX); mlx-serve misses on this task were wrong answers
+  or cap hits without a repeated line. Why: Splash 1.8.1/1.8.2 claimed faster Qwen4 decode and long-context
+  changes. Result: Splash is now ~20% faster on decode and ~13% on prefill, but still loops at ~116K, so production
+  stays on mlx-serve. Retest only when a Splash release mentions long-context loops. Splash, the draft and the link
+  were removed afterwards; the hf check re-hashed the live pack's swapped MTP file (metadata outdated since Dec 10)
+  and downloaded nothing.
 - model-trial.sh: `TRIAL_TESTS=only` runs llm-bench, then only the tasks in `TRIAL_ONLY` (default `hard-ctx-100k`, the
   ~116K lookup) `ONLY_RUNS` times (default 6), compared with `ONLY_BASELINE` when set. Why: a 15-minute check of
   Splash 1.8.2 for the ~116K thinking loop seen twice on Splash (1.7.7, 1.8.0) without a full 40-minute trial.
