@@ -559,11 +559,11 @@ def _data_loop():
             if mu and mt:
                 used = float(mu.group(1)); total = float(mt.group(1))
                 _state["swp_used_mb"] = used; _state["swp_total_mb"] = total
-                if total > 0:
-                    now = time.time()
-                    with _state_lock:
-                        _swp_history.append((now, used / total * 100))
-                        _prune_history(_swp_history, now)
+                # total is 0 when macOS has no swap file: record 0%, not a gap
+                now = time.time()
+                with _state_lock:
+                    _swp_history.append((now, used / total * 100 if total > 0 else 0.0))
+                    _prune_history(_swp_history, now)
         except Exception as e:
             log.warning("sysctl error: %s", e)
 

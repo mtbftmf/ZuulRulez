@@ -4,7 +4,9 @@ All notable changes to the Mac Studio System Monitor are listed here,
 newest first. Format: `YYYY-MM-DD — what changed, why, measured result`.
 
 ---
-## 2026-12-22: peak guard fixed. Median helper returned None and out_cnt was never saved, so neither check could fire. Simulated 270 and 230 tok/s readings now rejected, honest 150 accepted.
+## 2026-12-22 
+- peak guard fixed. Median helper returned None and out_cnt was never saved, so neither check could fire. Simulated 270 and 230 tok/s readings now rejected, honest 150 accepted.
+- 2026-12-22: swap history records 0% when macOS has no swap file. It previously stopped updating.
 
 ## 2026-12-06
 - mac_monitor: model rows follow MacLLM's stack mode (`~/.config/macllm-stack/mode`, `MONITOR_STACK_MODE_FILE`).
