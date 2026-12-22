@@ -3,6 +3,15 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-22
+- `llm-stack.py`: tool servers are now read from Open WebUI's database (read-only, `OWUI_DB`, default
+  `~/open-webui-data/webui.db`), not from `/api/v1/configs/tool_servers`. This Open WebUI lists them under Admin ->
+  Settings -> Integrations -> Machines with a top-level `enabled`; the API path the first version asked returned
+  nothing, so the stale `http://127.0.0.1:8001/github` entry (an mcpo bridge, nothing listening, no LaunchAgent) was
+  found by searching the database instead. The scan walks every JSON value in the config tables for lists of objects
+  with a `url`; a server stored twice counts as enabled if either copy is; disabled ones are listed but not probed.
+  `status` shows them without a token. Why: the report missed the one tool server that was failing. Result: tested
+  against a stub database with both record shapes and with no database; the GitHub entry was deleted in the UI and
+  its remaining copy is the older record marked disabled.
 - Log audit and fixes. A read-only scan of every stack log (size, growth, error-like lines in the last 5,000):
   live mlx-serve logs clean (0 errors); classic and trial logs idle since Dec 6 / Dec 15; macmonitor.err is mostly
   the known NSXPCSharedListener line. Found: (1) macmonitor.err `powermetrics error: cannot access local variable

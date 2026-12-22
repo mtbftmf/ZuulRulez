@@ -17,7 +17,8 @@ Python 3 stdlib only.
                                       # so router and personas need nothing
   ~/bin/llm-stack.py connections      # Open WebUI model connection to Gemma's :11235: disabled in qwen4 mode,
                                       # enabled in classic (switches do this too); lists every model connection
-                                      # and tool server with whether it answers
+                                      # and tool server (Integrations -> Machines, read from
+                                      # Open WebUI's database) with whether it answers
   add --dry-run to print what would change, --no-owui to switch the servers only
 
 What a switch does, in order:
@@ -35,7 +36,7 @@ What a switch does, in order:
      personas. classic restores the saved values and the Flash-*/Gemma-* personas.
   5. qwen4: checks that a quick request does not think and a strong one does.
 
-Env: OWUI_URL (http://localhost:8080), OWUI_TOKEN, ROUTER_FUNCTION_ID (default: the pipe named "Auto Router"),
+Env: OWUI_URL (http://localhost:8080), OWUI_TOKEN, OWUI_DB (~/open-webui-data/webui.db), ROUTER_FUNCTION_ID (default: the pipe named "Auto Router"),
 QWEN4_WAIT (240 s). Backups and state: ~/.config/macllm-stack/.
 """
 import argparse, getpass, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request
@@ -198,6 +199,70 @@ def served_ids(url):
         return [m.get("id") for m in get_json(f"{url}/v1/models").get("data", [])]
     except Exception:
         return []
+
+
+OWUI_DB = os.environ.get("OWUI_DB", os.path.join(HOME, "open-webui-data", "webui.db"))
+
+
+def tool_servers():
+    """Tool servers and machines (Admin -> Settings -> Integrations) from Open WebUI's database, read-only.
+    The API path and JSON shape for these changed across Open WebUI versions (TOOL_SERVER_CONNECTIONS with
+    config.enable, then Integrations -> Machines with a top-level enabled), so this walks every JSON value in
+    the config tables for lists of objects with a url. Returns {(id or url): (name, url, spec_url, enabled)};
+    a server stored twice (an older record beside the current one) counts as enabled if either copy is."""
+    import sqlite3
+    found = {}
+    if not os.path.isfile(OWUI_DB):
+        return found
+
+    def walk(v):
+        if isinstance(v, list):
+            if v and all(isinstance(x, dict) for x in v) and any("url" in x for x in v):
+                for x in v:
+                    u = str(x.get("url") or "").rstrip("/")
+                    if not u.startswith("http"):
+                        continue
+                    path = str(x.get("path") or "openapi.json")
+                    spec = path if path.startswith("http") else f"{u}/{path.lstrip('/')}"
+                    on = x.get("enabled", (x.get("config") or {}).get("enable", True))
+                    k = x.get("id") or u
+                    name = str(x.get("name") or "").strip() or u
+                    prev = found.get(k)
+                    found[k] = (name, u, spec, bool(on) or bool(prev and prev[3]))
+            else:
+                for x in v:
+                    walk(x)
+        elif isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+
+    con = sqlite3.connect(f"file:{OWUI_DB}?mode=ro", uri=True, timeout=5)
+    try:
+        tables = [r[0] for r in con.execute("select name from sqlite_master where type='table' and name like '%config%'")]
+        for t in tables:
+            for row in con.execute(f'select * from "{t}"'):
+                for val in row:
+                    if isinstance(val, str) and val[:1] in "[{":
+                        try:
+                            walk(json.loads(val))
+                        except ValueError:
+                            pass
+    finally:
+        con.close()
+    return found
+
+
+def report_tool_servers():
+    try:
+        ts = tool_servers()
+    except Exception as e:   # a locked or changed database must not break status
+        say(f"  tool servers: could not read {tilde(OWUI_DB)} ({e})")
+        return
+    if not ts:
+        say(f"  tool servers: none in {tilde(OWUI_DB)}")
+    for name, u, spec, on in sorted(ts.values(), key=lambda t: t[1]):
+        state = ("reachable" if reachable(spec) else "NOT reachable") if on else "not checked"
+        say(f"  tool server {name} ({u}): {'enabled' if on else 'disabled'}, {state}")
 
 
 def reachable(url, timeout=3):
@@ -416,16 +481,6 @@ class OWUI:
         for i, u in enumerate(cfg.get("OPENAI_API_BASE_URLS") or []):
             on = bool((confs.get(str(i)) or confs.get(u) or {}).get("enable", True))
             say(f"  connection {u}: {'enabled' if on else 'disabled'}, {'reachable' if reachable(u.rstrip('/') + '/models') else 'NOT reachable'}")
-        try:
-            ts = (self.api("GET", "/api/v1/configs/tool_servers") or {}).get("TOOL_SERVER_CONNECTIONS") or []
-        except urllib.error.HTTPError:
-            ts = []
-        for t in ts:
-            u = (t.get("url") or "").rstrip("/")
-            path = t.get("path") or "openapi.json"
-            spec = path if path.startswith("http") else f"{u}/{path.lstrip('/')}"
-            on = bool((t.get("config") or {}).get("enable", True))
-            say(f"  tool server {u}: {'enabled' if on else 'disabled'}, {'reachable' if reachable(spec) else 'NOT reachable'}")
 
     # task model (titles, tags, follow-ups)
     def set_task_model(self, mode):
@@ -626,6 +681,7 @@ def status(args):
         ids = served_ids(f"http://127.0.0.1:{port}")
         say(f"  :{port}: {', '.join(ids) if ids else 'nothing'}")
     say(f"  Qwen4 pack: {chosen_pack()}, {tilde(os.path.realpath(QWEN_LINK)) if os.path.exists(QWEN_LINK) else 'not linked'}")
+    report_tool_servers()
     token = os.environ.get("OWUI_TOKEN", "")
     if not token or args.no_owui:
         say("  (Open WebUI not checked: no OWUI_TOKEN)")
@@ -651,6 +707,7 @@ def sync_connections(args):
     say(f"→ Open WebUI connections for {mode} mode")
     o.connections(mode)
     o.report_connections()
+    report_tool_servers()
 
 
 def main():
