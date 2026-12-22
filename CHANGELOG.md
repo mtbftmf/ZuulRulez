@@ -3,6 +3,7 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-22
+- added llm-updates.py (read-only update check for the whole stack) and caddy-upgrade.sh. The Caddy script also renews the firewall entry, which is tied to the versioned path. The old entry has to be removed first, or the new one is silently ignored.
 - `llm-stack.py`: tool servers are now read from Open WebUI's database (read-only, `OWUI_DB`, default
   `~/open-webui-data/webui.db`), not from `/api/v1/configs/tool_servers`. This Open WebUI lists them under Admin ->
   Settings -> Integrations -> Machines with a top-level `enabled`; the API path the first version asked returned
