@@ -2,6 +2,24 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-22
+- Log audit and fixes. A read-only scan of every stack log (size, growth, error-like lines in the last 5,000):
+  live mlx-serve logs clean (0 errors); classic and trial logs idle since Dec 6 / Dec 15; macmonitor.err is mostly
+  the known NSXPCSharedListener line. Found: (1) macmonitor.err `powermetrics error: cannot access local variable
+  'now'` 369 times; the branch head's `_data_loop` assigns `now` before every use, so the timestamps decide whether
+  it predates the Nov 8 T/W fixes (checked on the M5, next entry if it is current). (2) Open WebUI
+  `send_get_request ... Cannot connect to host` 41 times in serve.stdout.log: a model connection to a stopped server.
+  (3) A `/github` OpenAPI tool server that does not answer (3 times). (4) serve.stdout.log 58.6 MB at ~0.7 MB/day
+  with no rotation (also Caddy, macmonitor.err and the mlx-serve launchd outputs). Changes: `llm-stack.py
+  connections` disables the Gemma `:11235` Open WebUI connection in qwen4 mode and enables it in classic (backs up
+  `/openai/config` to `~/.config/macllm-stack/owui-openai-config.json`, mode 600; re-reads to confirm), the qwen4 and
+  classic switches now do the same, and `status` / `connections` list every model connection and tool server with
+  whether it answers. New `log-trim.sh` with LaunchAgent `com.$USER.log-trim` (daily 03:17): copy-truncate over 20
+  MB, 4 gzipped copies; skips files it cannot write. Why: an enabled connection to a dead port costs a timeout on
+  every model-list refresh, and the daemon logs only grow. Result: `connections()` tested against a stub Open WebUI
+  (disable, already-disabled, enable, empty configs); log-trim.sh not run here (no zsh in the workspace), first
+  run on the M5 with `--dry-run`.
+
 ## 2026-12-21
 - Focused Splash check with `TRIAL_TESTS=only` (brew installed Splash 1.9.1, newer than the 1.8.2 notes that prompted
   it): live 8-bit pack linked, Inco DFlash2 draft, effort high, trial port beside the live server (wired 88.0 GB).

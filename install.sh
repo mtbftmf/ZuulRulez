@@ -7,7 +7,8 @@
 #                           "differs"); only byte-identical real files are converted to links.
 #   ./install.sh --apply --launchd   also render and load the LaunchAgents in m5/launchd/
 #                                    (com.$USER.flash-up, com.$USER.mlx-serve, com.$USER.mlx-serve-gemma,
-#                                    com.$USER.m5-health-watch, com.$USER.m5-airplay-log)
+#                                    com.$USER.m5-health-watch, com.$USER.m5-airplay-log,
+#                                    com.$USER.log-trim)
 #   LaunchDaemons in m5/launchd/system/ (com.user.m5-wired-limit) are deliberately NOT handled here: they
 #   need root and the system/ domain, so render and install that one by hand.
 set -euo pipefail

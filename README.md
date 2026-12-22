@@ -193,6 +193,8 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 | Copy a persona setting to sibling personas | `owui-sync-flash.sh` (report → dry run → `DRY_RUN=0`) |
 | Fix one line in every persona's system prompt | `owui-prompt-lines.py` (report), then `--apply`; rules in `~/.config/owui-prompt-lines.json` (example in `m5/config/`) |
 | Same for your personal system prompt (Settings → General, `ui.system`) | `owui-prompt-lines.py --user`, then `--user --apply`; reload every open Open WebUI tab right after, or a stale tab can save the old prompt back |
+| Open WebUI model connections and tool servers | `llm-stack.py connections` (needs `OWUI_TOKEN`): disables the Gemma `:11235` connection in qwen4 mode (enables it in classic; mode switches do this too) and lists every connection and tool server with whether it answers. An enabled connection to a stopped server shows as `Cannot connect to host` in `serve.stdout.log` on every model-list refresh |
+| Trim logs that never rotate | `log-trim.sh` (daily 03:17 from `com.$USER.log-trim`): Open WebUI `serve.stdout.log` / `serve.stderr.log`, Caddy, `macmonitor.err` and the mlx-serve launchd outputs; over 20 MB each is copied to `.1.gz` (4 kept) and emptied in place. `--dry-run` first; output in `~/Library/Logs/log-trim.log` |
 | Sync Open WebUI memories with the system profile | `owui-memories.py` (report), then `--apply` (also deletes memories under the doc's "Retired keys"); `--list`, `--delete ID`. Source: "Open WebUI memory text" in `m5/docs/M5_MAX_SYSTEM_PROFILE.md` |
 | Re-sort dropdown | `~/bin/owui-sort-models.sh` |
 | See where Auto would send a message | `/route <message>` in a throwaway Auto chat |

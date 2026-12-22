@@ -15,6 +15,9 @@ Python 3 stdlib only.
   ~/bin/llm-stack.py pack 8bit        # which Qwen4 pack qwen4 mode serves: 8bit (ddalcu, 57 GB, default) or
                                       # 4bit (unsloth, 33 GB); restarts Qwen4 if it is running. Same model ID,
                                       # so router and personas need nothing
+  ~/bin/llm-stack.py connections      # Open WebUI model connection to Gemma's :11235: disabled in qwen4 mode,
+                                      # enabled in classic (switches do this too); lists every model connection
+                                      # and tool server with whether it answers
   add --dry-run to print what would change, --no-owui to switch the servers only
 
 What a switch does, in order:
@@ -197,6 +200,16 @@ def served_ids(url):
         return []
 
 
+def reachable(url, timeout=3):
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return r.status < 500
+    except urllib.error.HTTPError as e:
+        return e.code < 500
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
 def wait_model(url, mid, secs):
     if DRY:
         say(f"  would: wait for {mid} at {url}")
@@ -362,6 +375,58 @@ class OWUI:
         self.api("POST", f"/api/v1/functions/id/{self.fid}/valves/update", new, write=True)
         say("  router valves: " + ", ".join(f"{k}={'(default)' if v is None else repr(v)}" for k, v in sorted(changed.items())))
 
+    # model connections: Gemma's :11235 server is stopped in qwen4 mode, and an enabled connection to it makes
+    # Open WebUI retry a dead address on every model-list refresh ("Cannot connect to host" in serve.stdout.log)
+    def connections(self, mode):
+        cfg = self.api("GET", "/openai/config") or {}
+        urls = cfg.get("OPENAI_API_BASE_URLS") or []
+        confs = {str(k): dict(v or {}) for k, v in (cfg.get("OPENAI_API_CONFIGS") or {}).items()}
+        want = mode == "classic"
+        hits = [(i, u) for i, u in enumerate(urls) if ":11235" in u]
+        if not hits:
+            say("  model connections: none to :11235")
+            return
+        changed = []
+        for i, u in hits:
+            key = u if u in confs and str(i) not in confs else str(i)
+            c = confs.setdefault(key, {})
+            if bool(c.get("enable", True)) != want:
+                c["enable"] = want
+                changed.append(u)
+        if not changed:
+            say(f"  model connections: {hits[0][1]} already {'enabled' if want else 'disabled'}")
+            return
+        bak = os.path.join(STATE, "owui-openai-config.json")
+        if not DRY:
+            os.makedirs(STATE, exist_ok=True)
+            with open(os.open(bak, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                json.dump(cfg, f, indent=1)
+        self.api("POST", "/openai/config/update", dict(cfg, OPENAI_API_CONFIGS=confs), write=True)
+        if not DRY:
+            after = self.api("GET", "/openai/config") or {}
+            ac = {str(k): v or {} for k, v in (after.get("OPENAI_API_CONFIGS") or {}).items()}
+            bad = [u for i, u in hits if bool((ac.get(str(i)) or ac.get(u) or {}).get("enable", True)) != want]
+            if bad:
+                die(f"Open WebUI did not keep the change for {', '.join(bad)}; previous config in {tilde(bak)}")
+        say(f"  model connections: {'enabled' if want else 'disabled'} {', '.join(changed)} (previous: {tilde(bak)})")
+
+    def report_connections(self):
+        cfg = self.api("GET", "/openai/config") or {}
+        confs = {str(k): v or {} for k, v in (cfg.get("OPENAI_API_CONFIGS") or {}).items()}
+        for i, u in enumerate(cfg.get("OPENAI_API_BASE_URLS") or []):
+            on = bool((confs.get(str(i)) or confs.get(u) or {}).get("enable", True))
+            say(f"  connection {u}: {'enabled' if on else 'disabled'}, {'reachable' if reachable(u.rstrip('/') + '/models') else 'NOT reachable'}")
+        try:
+            ts = (self.api("GET", "/api/v1/configs/tool_servers") or {}).get("TOOL_SERVER_CONNECTIONS") or []
+        except urllib.error.HTTPError:
+            ts = []
+        for t in ts:
+            u = (t.get("url") or "").rstrip("/")
+            path = t.get("path") or "openapi.json"
+            spec = path if path.startswith("http") else f"{u}/{path.lstrip('/')}"
+            on = bool((t.get("config") or {}).get("enable", True))
+            say(f"  tool server {u}: {'enabled' if on else 'disabled'}, {'reachable' if reachable(spec) else 'NOT reachable'}")
+
     # task model (titles, tags, follow-ups)
     def set_task_model(self, mode):
         try:
@@ -487,6 +552,7 @@ def to_qwen4(args):
         o.set_valves("qwen4")
         o.set_task_model("qwen4")
         o.personas("qwen4")
+        o.connections("qwen4")
     else:
         say("→ Open WebUI skipped (--no-owui): Auto still points at Gemma/Flash; run again without --no-owui")
     if not DRY:
@@ -517,6 +583,7 @@ def to_classic(args):
         die("Flash or Gemma is not serving after flash-up.sh; see ~/Library/Logs/flash-up.log and the mlx-serve logs")
     if o:
         say("→ Open WebUI")
+        o.connections("classic")
         o.set_valves("classic")
         o.set_task_model("classic")
         o.personas("classic")
@@ -573,12 +640,23 @@ def status(args):
         mine = [m for m in ms if m.get("base_model_id") == base]
         say(f"  personas on {base}: {sum(1 for m in mine if m.get('is_active', True))} shown, "
             f"{sum(1 for m in mine if not m.get('is_active', True))} hidden")
+    o.report_connections()
+
+
+def sync_connections(args):
+    o = owui_client(args)
+    if not o:
+        die("connections needs Open WebUI (drop --no-owui)")
+    mode = read_mode()
+    say(f"→ Open WebUI connections for {mode} mode")
+    o.connections(mode)
+    o.report_connections()
 
 
 def main():
     global DRY
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["status", "qwen4", "classic", "pack"])
+    ap.add_argument("mode", choices=["status", "qwen4", "classic", "pack", "connections"])
     ap.add_argument("pack", nargs="?", default="", help="for 'pack': 8bit or 4bit")
     ap.add_argument("--dry-run", action="store_true", help="print what would change; change nothing")
     ap.add_argument("--no-owui", action="store_true", help="switch the servers only; leave Open WebUI as it is")
@@ -586,7 +664,8 @@ def main():
     DRY = a.dry_run
     if a.mode == "pack" and not a.pack:
         die("usage: llm-stack.py pack 8bit|4bit")
-    {"status": status, "qwen4": to_qwen4, "classic": to_classic, "pack": set_pack}[a.mode](a)
+    {"status": status, "qwen4": to_qwen4, "classic": to_classic, "pack": set_pack,
+     "connections": sync_connections}[a.mode](a)
 
 
 if __name__ == "__main__":
