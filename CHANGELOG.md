@@ -5,8 +5,9 @@ newest first. Format: `YYYY-MM-DD — what changed, why, measured result`.
 
 ---
 ## 2026-12-22 
+- peak minimum raised from 64 to 256 tokens. 64-token benchmark replies ran at 156-189 tok/s against 144 sustained, and one set a 183 peak.
 - peak guard fixed. Median helper returned None and out_cnt was never saved, so neither check could fire. Simulated 270 and 230 tok/s readings now rejected, honest 150 accepted.
-- 2026-12-22: swap history records 0% when macOS has no swap file. It previously stopped updating.
+- swap history records 0% when macOS has no swap file. It previously stopped updating.
 
 ## 2026-12-06
 - mac_monitor: model rows follow MacLLM's stack mode (`~/.config/macllm-stack/mode`, `MONITOR_STACK_MODE_FILE`).
