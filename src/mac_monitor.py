@@ -17,6 +17,7 @@ import time
 import os
 import json
 import signal
+import statistics
 import logging
 import urllib.request
 import urllib.error
@@ -200,6 +201,8 @@ def _recent_rate_median(key):
     Peak plausibility guard support: every recorded boundary tear ran 1.5-2x
     above its neighborhood; the median of recent solo rates is robust to the
     occasional tear that reaches the publication path."""
+    recent = _tps_recent.get(key) or []
+    return statistics.median(recent) if len(recent) >= 5 else None
 
 
 def _load_history():
@@ -349,7 +352,7 @@ def _mlx_poll_one(key, base_url, prev, now):
                     torn = d_cnt >= 2
                     wild = med is not None and tps > 1.3 * med
                     if torn or wild:
-                        log.info("peak guard %s: rejected %.4f tok/s "
+                        log.warning("peak guard %s: rejected %.4f tok/s "
                                  "(d_out=%d d_cnt=%s median=%s)",
                                  key, tps, int(d_out), int(d_cnt), med)
                     elif tps > _max_tps.get(key, 0):
@@ -386,7 +389,7 @@ def _mlx_poll_one(key, base_url, prev, now):
             samples = []
     else:
         samples = []
-    return {"out_sum": out_sum, "dec_sum": dec_sum, "gen_live": gen_live,
+    return {"out_sum": out_sum, "out_cnt": out_cnt, "dec_sum": dec_sum, "gen_live": gen_live,
             "ts": now, "running": running, "samples": samples}
 
 
