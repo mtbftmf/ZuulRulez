@@ -105,7 +105,7 @@ MODEL_ROWS  = model_rows(BOOT_MODE)
 MLX_SERVERS = {key: url for key, url, _icon, _ck in MODEL_ROWS}   # row key -> mlx-serve base URL
 MINI_ROWS   = 4 + len(MODEL_ROWS)   # MEM + GPU + SWP + model rows + restore arrow
 MLX_POLL_INTERVAL = 5       # seconds between mlx-serve metrics polls
-MLX_PEAK_MIN_TOK  = 64      # a completion must emit at least this many tokens to set the
+MLX_PEAK_MIN_TOK  = 256     # a completion must emit at least this many tokens to set the
                             # lifetime peak. Warmup repeat_token runs hit ~165 tok/s on a
                             # tiny output off the n-gram table and pinned fls at 164.9
                             # against a lifetime mean of 83.5 (measured 2026-11-15).
