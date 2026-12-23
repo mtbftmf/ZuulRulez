@@ -153,7 +153,7 @@ The pre-fix script is at `/usr/local/bin/macos-service-toggle.sh.bak`. The M5's 
 
 **M5.** Installed with the RemoveMacAI profile left in place and `mobileassetd` disabled; the install did not stall. AirDrop and Universal Control (both directions), ARD, and chats on Gemma, Flash and Flash auto all passed. After the patched reassert was installed, the first reboot logged `gui/503 ready after 1s`, 52 of 52 session entries OK, no FAILED, and 63 of 63 entries still disabled. The RAID mounted a few seconds late for some startup scripts; a longer sleep in those scripts covered it.
 
-**MBP.** 27.2.1 reset 44 of 52 session overrides (error 125, see the reassert fix in `gemma/hardening/`). The patch is the same one confirmed on the M5.
+**MBP.** 27.2.1 reset 44 of 52 session overrides (error 125, see the reassert fix in `hardening/`). The patch is the same one confirmed on the M5.
 
 **GPU limit.** `iogpu.wired_limit_mb` read 0 after the update reboot and again after a cold boot the same day. Nothing reapplies it. Set `sudo sysctl iogpu.wired_limit_mb=114688` by hand after each boot. A RunAtLoad daemon was considered and declined for now.
 

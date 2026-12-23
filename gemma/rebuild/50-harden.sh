@@ -19,7 +19,7 @@ PROFILE_ID="io.github.omlahore.removemacai"
 PROFILE_FILE="${PROFILE_FILE:-$HOME/Downloads/RemoveMacAI.mobileconfig}"
 TOGGLE="${TOGGLE:-/usr/local/bin/macos-service-toggle.sh}"
 DIR="$HOME/hardening"
-TELEMETRY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../hardening" && pwd)/block-telemetry.sh"
+TELEMETRY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../hardening" && pwd)/block-telemetry.sh"
 MARKER="$HOME/.config/removemacai-reinstall"
 mkdir -p "$DIR"
 

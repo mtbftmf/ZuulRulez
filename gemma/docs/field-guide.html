@@ -315,7 +315,7 @@ footer { color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--lin
     <ol class="steps">
       <li><strong>Healthy:</strong> system services read <code>[still disabled]</code>, nothing reads <code>DRIFTED</code>. Per-user <code>gui/501</code> entries read <code>[unknown/not found]</code> when nobody is logged in on the desktop; that's normal.</li>
       <li><strong>macOS update:</strong> <code>10-upgrade-os.sh</code> (offers to remove the profile) → update → <code>50-harden.sh profile</code> → <code>40-verify.sh</code>. If a download stalls anyway: toggles <code>off</code>, update, <code>on</code> again (<code>mobileassetd</code> is on the list).</li>
-      <li><strong>Apple feedback reporting:</strong> <code>radarsubmissions.apple.com</code> is blocked in <code>/etc/hosts</code> and analytics sharing is off. Check with <code>sudo bash ~/ZuulRulez/gemma/hardening/block-telemetry.sh status</code>; after a macOS update, if <code>40-verify.sh</code> complains, run <code>bash ~/ZuulRulez/gemma/rebuild/50-harden.sh telemetry</code>.</li>
+      <li><strong>Apple feedback reporting:</strong> <code>radarsubmissions.apple.com</code> is blocked in <code>/etc/hosts</code> and analytics sharing is off. Check with <code>sudo bash ~/ZuulRulez/hardening/block-telemetry.sh status</code>; after a macOS update, if <code>40-verify.sh</code> complains, run <code>bash ~/ZuulRulez/gemma/rebuild/50-harden.sh telemetry</code>.</li>
       <li><strong>Undo all of it:</strong> <code>sudo /usr/local/bin/macos-service-toggle.sh off</code>, then <code>sudo launchctl bootout system/com.macos-service-toggle.reassert</code>. Logs and state: <code>/usr/local/var/macos-service-toggle/</code>.</li>
     </ol>
   </section>
@@ -326,10 +326,10 @@ footer { color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--lin
     <div class="grid2">
       <pre class="tree"><code>~  <span class="c"># houdini's home</span>
 ├── ZuulRulez/            <span class="c"># build scripts + docs: don't move it</span>
+│   ├── hardening/        <span class="c"># service toggles + README (shared)</span>
 │   └── gemma/
 │       ├── bin/          <span class="c"># install, serve, up, down</span>
 │       ├── rebuild/      <span class="c"># preflight … verify, harden</span>
-│       ├── hardening/    <span class="c"># service toggles + README</span>
 │       ├── monitor/      <span class="c"># stats page on :9090</span>
 │       └── docs/         <span class="c"># runbook, handoff</span>
 ├── bin/                  <span class="c"># symlinks into ZuulRulez</span>
@@ -429,5 +429,5 @@ footer { color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--lin
     </div>
   </section>
 
-  <footer>Final version for the handover, 31 Oct 2026. Source: <code>~/ZuulRulez/gemma/</code> on the Studio (README, <code>docs/rebuild-runbook.md</code>, <code>docs/handoff-chat.md</code>, <code>hardening/README.md</code>); a copy of this page is <code>docs/field-guide.html</code>. Memory figures are estimates; <code>40-verify.sh</code> and <code>llm-bench.py</code> give the real numbers on this machine.</footer>
+  <footer>Final version for the handover, 31 Oct 2026. Source: <code>~/ZuulRulez/gemma/</code> on the Studio (README, <code>docs/rebuild-runbook.md</code>, <code>docs/handoff-chat.md</code>, <code>../hardening/README.md</code>); a copy of this page is <code>docs/field-guide.html</code>. Memory figures are estimates; <code>40-verify.sh</code> and <code>llm-bench.py</code> give the real numbers on this machine.</footer>
 </main>

@@ -15,7 +15,7 @@ You are running on the Mac described below, and I am its new owner and admin. Tr
 | Open WebUI | LaunchDaemon `com.openwebui.serve`, version 0.12.5, venv `~/open-webui-venv`, data `~/open-webui-data`, on 0.0.0.0:8080. Log `~/Library/Logs/open-webui.log` |
 | Settings | `~/.config/gemma.env` (ENGINE, CTX, NP, PORT, OWUI_PORT). Edit this, never the plists; the installer writes the plists |
 | Weights | `~/models/llama.cpp` (about 16 GB; can always be downloaded again) |
-| Scripts and docs | `~/ZuulRulez/gemma/` (README, `bin/`, `rebuild/`, `hardening/`, `docs/`); `~/bin` holds links into it; `~/ai-handoff` is an offline copy of the docs |
+| Scripts and docs | `~/ZuulRulez/gemma/` (README, `bin/`, `rebuild/`, `docs/`; the hardening scripts are in `~/ZuulRulez/hardening/`); `~/bin` holds links into it; `~/ai-handoff` is an offline copy of the docs |
 | Stats page | LaunchDaemon `com.gemma.monitor` (as houdini) on 0.0.0.0:9090: `http://M1-Studio.local:9090`, JSON at `/api/stats`. Shows memory, swap, CPU, GPU, power, thermals, tok/s, prompt speed, busy requests, context in use, Open WebUI health and a 36-hour graph. GPU/power/thermal numbers come from the root daemon `com.gemma.powermetrics`, which writes `/usr/local/var/gemma-monitor/powermetrics.txt` every ~15 s. Log `~/Library/Logs/gemma-monitor.log` |
 | Other ports | 22 (SSH), 5900 (Screen Sharing) |
 
@@ -56,8 +56,8 @@ Measured on this Mac: about 68 tok/s generating, about 390 tok/s reading prompts
   - Check: `sudo /usr/local/bin/macos-service-toggle.sh status`. System services should show `[still disabled]` and none should show `DRIFTED`. Per-user (`gui/<uid>` entries show `[unknown/not found]` when nobody is logged in on the desktop; that is normal.
   - Undo everything: `sudo /usr/local/bin/macos-service-toggle.sh off`, then `sudo launchctl bootout system/com.macos-service-toggle.reassert`.
   - Never disabled: sshd, Remote Management, Time Machine, `com.apple.watchdogd` (the system watchdog) and `com.apple.rapportd`.
-  - Details and troubleshooting: `~/ZuulRulez/gemma/hardening/README.md`.
-- **Apple feedback/diagnostics hosts** (`radarsubmissions.apple.com`) are blocked in `/etc/hosts` (between `# >>> gemma block-telemetry` marker lines) and analytics sharing is off. Check: `sudo bash ~/ZuulRulez/gemma/hardening/block-telemetry.sh status`. Re-apply after a macOS update if `40-verify.sh` says so: `bash ~/ZuulRulez/gemma/rebuild/50-harden.sh telemetry`. Undo: same script with `off`.
+  - Details and troubleshooting: `~/ZuulRulez/hardening/README.md`.
+- **Apple feedback/diagnostics hosts** (`radarsubmissions.apple.com`) are blocked in `/etc/hosts` (between `# >>> gemma block-telemetry` marker lines) and analytics sharing is off. Check: `sudo bash ~/ZuulRulez/hardening/block-telemetry.sh status`. Re-apply after a macOS update if `40-verify.sh` says so: `bash ~/ZuulRulez/gemma/rebuild/50-harden.sh telemetry`. Undo: same script with `off`.
 
 ## 7. macOS updates (order matters)
 1. `bash ~/ZuulRulez/gemma/rebuild/10-upgrade-os.sh` over SSH. It offers to remove RemoveMacAI first (the profile stalls downloads) and asks for houdini's password.
@@ -98,4 +98,4 @@ Measured on this Mac: about 68 tok/s generating, about 390 tok/s reading prompts
 - Slow or swapping (`sysctl vm.swapusage`): lower `CTX` (for example 16384) or set `NP=1` in `gemma.env`, then `RESTART=1 ~/bin/gemma-up.sh`.
 - An approved user sees no model: check that `BYPASS_MODEL_ACCESS_CONTROL` is `true` in `/Library/LaunchDaemons/com.openwebui.serve.plist`; re-running the installer restores it.
 - Stats page down or blank: `40-verify.sh` has a Web monitor section; `tail -50 ~/Library/Logs/gemma-monitor.log`. GPU/power show `n/a` if the root sampler stopped: `sudo launchctl kickstart -k system/com.gemma.powermetrics`.
-- Hardening drift after a reboot: see the Troubleshooting section of `gemma/hardening/README.md`.
+- Hardening drift after a reboot: see the Troubleshooting section of `hardening/README.md`.

@@ -33,14 +33,14 @@ is an accepted limitation. Do not re-investigate it.
 ## 3. Source of truth and deployment
 
 The ZuulRulez repo, branch MacLLM, lives on the Studio and is managed only
-from there. The hardening scripts are in `gemma/hardening/`. The directory
-name is historical: it is the shared hardening copy used by the Studio and
-by the generic builds, not Gemma-specific.
+from there. The hardening scripts are in `hardening/` at the repo root (moved from
+`gemma/hardening/` on 2026-12-23). It is the shared hardening copy used by
+the Studio, the canary and the generic builds.
 
 The canary does not have the repo and should not clone it. It receives the
 scripts as files.
 
-Files in `gemma/hardening/`:
+Files in `hardening/`:
 
 - `macos-service-toggle.sh` — disable/enable toggle. Requires sudo. Writes
   state to `/usr/local/var/macos-service-toggle/`. `status` verifies every

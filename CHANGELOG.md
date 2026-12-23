@@ -2,6 +2,15 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-23
+- `repo`: moved `gemma/hardening/` to `hardening/` (`git mv`, history kept). Why: the scripts are shared by the Studio,
+  the MBP canary and the generic Gemma builds and contain no host-specific code, so a path under `gemma/` misdescribed
+  them (the canary handoff already called the name historical). Result: paths updated in `gemma/rebuild/40-verify.sh`,
+  `m5/bin/interim-archive.sh` (reports ABSENT until the repo is pulled) and the docs that name it; `50-harden.sh` found
+  the folder by a relative path (`../hardening`), now `../../hardening`. The `# >>> gemma block-telemetry
+  (gemma/hardening/block-telemetry.sh)` marker in `block-telemetry.sh` is unchanged on purpose: hosts files already
+  carry it. Installed copies in `/usr/local/bin` and the reassert LaunchDaemon are untouched.
+
 ## 2026-12-22
 - added llm-updates.py (read-only update check for the whole stack) and caddy-upgrade.sh. The Caddy script also renews the firewall entry, which is tied to the versioned path. The old entry has to be removed first, or the new one is silently ignored.
 - `llm-stack.py`: tool servers are now read from Open WebUI's database (read-only, `OWUI_DB`, default

@@ -199,8 +199,8 @@ bash ~/ZuulRulez/gemma/rebuild/50-harden.sh snapshot before
    bash ~/ZuulRulez/gemma/rebuild/50-harden.sh profile
    ```
    Approve it over Screen Sharing: System Settings → General → Device Management.
-2. **Service toggles.** Install from the repo copy in `gemma/hardening/` (README there: install, dry run, `on`, reassert daemon, undo). It protects com.apple.watchdogd and com.apple.rapportd and works for any account. Over SSH on a headless host, session-agent entries report `[SKIP]`; that is expected.
-3. **Apple feedback/diagnostics hosts.** `bash ~/ZuulRulez/gemma/rebuild/50-harden.sh telemetry` blocks them in `/etc/hosts` and turns analytics sharing off (details in `gemma/hardening/README.md`).
+2. **Service toggles.** Install from the repo copy in `hardening/` (repo root) (README there: install, dry run, `on`, reassert daemon, undo). It protects com.apple.watchdogd and com.apple.rapportd and works for any account. Over SSH on a headless host, session-agent entries report `[SKIP]`; that is expected.
+3. **Apple feedback/diagnostics hosts.** `bash ~/ZuulRulez/gemma/rebuild/50-harden.sh telemetry` blocks them in `/etc/hosts` and turns analytics sharing off (details in `hardening/README.md`).
 4. Reboot, unlock over SSH, wait a few minutes, then:
    ```bash
    bash ~/ZuulRulez/gemma/rebuild/50-harden.sh snapshot after

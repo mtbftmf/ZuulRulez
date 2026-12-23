@@ -20,6 +20,8 @@ BLOCK_HOSTS=(
   radarsubmissions.apple.com
 )
 HOSTS="${HOSTS_FILE:-/etc/hosts}"
+# The marker text keeps the old path on purpose: hosts files already carry it, and
+# changing it would stop this script finding the block it wrote.
 BEGIN="# >>> gemma block-telemetry (gemma/hardening/block-telemetry.sh)"
 END="# <<< gemma block-telemetry"
 DIAG="/Library/Application Support/CrashReporter/DiagnosticMessagesHistory"

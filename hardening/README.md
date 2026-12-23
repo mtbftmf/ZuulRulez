@@ -1,5 +1,7 @@
 # Hardening: macOS service toggles
 
+Shared by the Studio, the MBP canary and the generic Gemma builds (moved here from `gemma/hardening/` on 2026-12-23).
+
 `macos-service-toggle.sh` disables background services a single-purpose LLM host doesn't need (Siri, Apple Intelligence, iCloud, Messages, telemetry…); `macos-service-toggle-reassert.sh` re-applies those overrides at every boot, because macOS 27 resets some of them early in boot. Used on the M5 Max canary MBP and on generic Gemma builds (runbook phase H). Read the service list before running `on`: comment out any group the host actually uses.
 
 The scripts are user-independent: the per-user (`gui/<uid>`, `user/<uid>`) domain comes from the account that runs `sudo` (`SUDO_USER`), so on a generic build it is houdini (uid 501 on a fresh install), and the reassert re-targets to whoever is at the console. Protected and never disabled: sshd, Remote Management, Time Machine, AirPort and others in `PROTECTED_SERVICES`, plus `com.apple.watchdogd` (the system watchdog, mislabelled "Apple Watch" in an older copy) and `com.apple.rapportd` (inbound AirDrop and Universal Control).
@@ -7,7 +9,7 @@ The scripts are user-independent: the per-user (`gui/<uid>`, `user/<uid>`) domai
 ## Install (on the host, as the admin account)
 
 ```bash
-cd ~/ZuulRulez/gemma/hardening
+cd ~/ZuulRulez/hardening
 sudo mkdir -p /usr/local/bin
 sudo install -m 755 macos-service-toggle.sh macos-service-toggle-reassert.sh /usr/local/bin/
 sudo install -m 644 -o root -g wheel com.macos-service-toggle.reassert.plist /Library/LaunchDaemons/
@@ -36,8 +38,8 @@ On a generic build nobody logs in on the desktop, so houdini's `gui/<uid>` sessi
 
 ```bash
 bash ~/ZuulRulez/gemma/rebuild/50-harden.sh telemetry      # apply or refresh (asks for sudo)
-sudo bash ~/ZuulRulez/gemma/hardening/block-telemetry.sh status
-sudo bash ~/ZuulRulez/gemma/hardening/block-telemetry.sh off   # undo (analytics settings stay off)
+sudo bash ~/ZuulRulez/hardening/block-telemetry.sh status
+sudo bash ~/ZuulRulez/hardening/block-telemetry.sh off   # undo (analytics settings stay off)
 ```
 
 Each `on`/`off` keeps a dated copy of `/etc/hosts` next to it (`/etc/hosts.bak-gemma-*`). Hosts entries work whichever process makes the call, so no system daemon is disabled for this. Currently blocked: `radarsubmissions.apple.com`, seen from the M1 in Nov 2026 with analytics already off (`SubmitDiagInfo` honoured the opt-out and sent nothing, so another component, most likely Feedback Assistant's background service, was the caller). To block another host, add it to `BLOCK_HOSTS` and run `telemetry` again. macOS updates can rewrite `/etc/hosts`: `40-verify.sh` fails until `telemetry` is run again.

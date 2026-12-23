@@ -52,8 +52,8 @@ fi
 capture_file sudoers-mac-monitor /etc/sudoers.d/mac-monitor \
   || print -u2 "optional: sudoers drop-in skipped (rebuildable from sudoers.d/mac-monitor.example)"
 
-if [[ -r "$HOME/ZuulRulez/gemma/hardening" ]]; then
-  ditto "$HOME/ZuulRulez/gemma/hardening" "$tmp/hardening" && print "ok        hardening" \
+if [[ -r "$HOME/ZuulRulez/hardening" ]]; then
+  ditto "$HOME/ZuulRulez/hardening" "$tmp/hardening" && print "ok        hardening" \
     || { print -u2 "COPYFAIL  hardening"; rc=1; }
 else
   print -u2 "ABSENT    hardening"; rc=1
