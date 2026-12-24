@@ -12,6 +12,14 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   carry it. Installed copies in `/usr/local/bin` and the reassert LaunchDaemon are untouched.
 
 ## 2026-12-24
+- FP8 trial, second attempt (`STOP_OWUI=0 flash-down.sh`, Open WebUI stayed up): the Xet transfer failed again
+  at 29 of 34 files; the HTTPS retry finished in 1 min 43 s (54 GB). mlx-serve then refused the pack at load:
+  `error: EmbeddedPleMissing`. That mlx-serve reported itself as 26.12.6 (MLX 0.33.0), not the 26.12.2 recorded
+  for production. `flash-up.sh` brought Qwen4 back and found Open WebUI already running, with no password prompt.
+  Why: divinetribe/Qwen4-35B-A3B-FP8-MLX-mxfp8 (official FP8 weights in MLX mxfp8) won a 36-job community test on
+  a 128 GB M5 at 94.3% vs 91.4% (one job). Result: not testable on mlx-serve; even a better score would need
+  another engine in production, so it is dropped. The pack was removed (no `KEEP=1`).
+
 - The FP8 trial itself never ran: `hf download` failed 20 minutes and 35 GB in, with a Xet transfer error (`CAS
   Client Error: Format error: I/O error: error decoding response body`), and model-trial.sh then deleted the 35 GB
   partial download. Changes: downloads (model, drafter, loop adapter) go through `hf_get`, which tries up to
