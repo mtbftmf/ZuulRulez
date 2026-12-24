@@ -11,6 +11,19 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   (gemma/hardening/block-telemetry.sh)` marker in `block-telemetry.sh` is unchanged on purpose: hosts files already
   carry it. Installed copies in `/usr/local/bin` and the reassert LaunchDaemon are untouched.
 
+## 2026-12-24
+- Open WebUI was down overnight (Caddy 502 on every device). Cause: the FP8 trial command started with
+  `flash-down.sh`, which also boots out Open WebUI by default (`STOP_OWUI=1`); the closing `flash-up.sh` ran ~45
+  minutes later, its `sudo launchctl print` asked for a password nobody typed (sudo's cached credentials had
+  expired), the prompt timed out, and Open WebUI was never bootstrapped. Its stderr stopped at Dec 23 17:49; Qwen4
+  itself came back. Fixed by hand (`launchctl bootstrap`, WebSocket handshake 101). Changes: `flash-up.sh` decides
+  "already running" by Open WebUI's `/health`, not by a root-only launchctl query or by having no terminal; it
+  tries `sudo -n` first (no prompt), prompts only when there is a terminal, kickstarts a loaded daemon that does
+  not answer, and when Open WebUI is still not answering after 2 minutes prints the bootstrap command and exits 1
+  (both modes). README: use `STOP_OWUI=0 flash-down.sh` before a trial that needs the live model's memory. Why: a
+  chained command must not leave the web UI down silently. Result: `bash -n` clean; the paths were reviewed by hand
+  (no macOS launchd here).
+
 ## 2026-12-22
 - added llm-updates.py (read-only update check for the whole stack) and caddy-upgrade.sh. The Caddy script also renews the firewall entry, which is tied to the versioned path. The old entry has to be removed first, or the new one is silently ignored.
 - `llm-stack.py`: tool servers are now read from Open WebUI's database (read-only, `OWUI_DB`, default

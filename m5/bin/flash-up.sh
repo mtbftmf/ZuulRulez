@@ -95,13 +95,31 @@ warm "$MLX_URL" "$FLASH_ID"
 fi
 
 # Start Open WebUI after the models are up, so it sees them on first model refresh.
+owui_failed=0
 if [[ -n "$OWUI_LABEL" ]]; then
-  # Without a terminal (LaunchAgent at login) sudo cannot prompt; the daemon starts itself at boot (RunAtLoad).
-  if [[ ! -t 0 ]] || sudo launchctl print "system/$OWUI_LABEL" >/dev/null 2>&1; then
+  # Answering /health is what counts; launchctl state needs root to read. At login (LaunchAgent, no terminal)
+  # the daemon has started itself (RunAtLoad). After a long chained job (flash-down.sh; model-trial.sh;
+  # flash-up.sh) sudo's cached password has expired and nobody may be there to type it: sudo -n tries
+  # without a prompt, a terminal gets the prompt, and otherwise the failure is reported, not assumed away.
+  if curl -fsS -m 5 "$OWUI_URL/health" >/dev/null 2>&1; then
     echo "→ Open WebUI already running ($OWUI_LABEL)"
   else
     echo "→ Starting Open WebUI ($OWUI_LABEL)"
-    sudo launchctl bootstrap system "$OWUI_PLIST"
+    start_owui() {   # $1: sudo option (-n or empty)
+      if sudo $1 launchctl print "system/$OWUI_LABEL" >/dev/null 2>&1; then
+        sudo $1 launchctl kickstart -k "system/$OWUI_LABEL"   # loaded but not answering
+      else
+        sudo $1 launchctl bootstrap system "$OWUI_PLIST"
+      fi
+    }
+    if ! start_owui -n 2>/dev/null; then
+      if [[ -t 0 ]]; then
+        echo "  (sudo password needed to start Open WebUI)"
+        start_owui "" || true
+      else
+        echo "  ✗ cannot start Open WebUI: sudo needs a password and there is no terminal"
+      fi
+    fi
   fi
   printf "→ Waiting for Open WebUI at %s " "$OWUI_URL"
   ready=0
@@ -109,7 +127,12 @@ if [[ -n "$OWUI_LABEL" ]]; then
     if curl -fsS "$OWUI_URL/health" >/dev/null 2>&1; then ready=1; break; fi
     printf "."; sleep 2
   done
-  if [[ $ready == 1 ]]; then echo " ✓"; else echo " not responding after 2 min (check OWUI_URL / port in plist)"; fi
+  if [[ $ready == 1 ]]; then echo " ✓"
+  else
+    owui_failed=1
+    echo " ✗ Open WebUI is NOT running (Caddy will answer 502). Start it with:"
+    echo "    sudo launchctl bootstrap system $OWUI_PLIST"
+  fi
 fi
 
 if [[ "$STACK_MODE" == qwen4 ]]; then
@@ -120,7 +143,7 @@ if [[ "$STACK_MODE" == qwen4 ]]; then
   echo "→ API model IDs ($MLX_URL):"; grep -o '"id": *"[^"]*"' <<<"$qwen_ids" | sed 's/^/    /' || true
   top -l 1 -s 0 | grep PhysMem || true
   echo "$(date '+%F %T') flash-up done (qwen4)"
-  exit 0
+  exit "$owui_failed"
 fi
 
 echo "→ Verifying both models are served"
@@ -135,3 +158,4 @@ echo "  Gemma ($GEMMA_URL):"; grep -o '"id": *"[^"]*"' <<<"$gemma_ids" | sed 's/
 echo "  Flash ($MLX_URL):"; grep -o '"id": *"[^"]*"' <<<"$flash_ids" | sed 's/^/    /' || true
 top -l 1 -s 0 | grep PhysMem || true
 echo "$(date '+%F %T') flash-up done"
+exit "$owui_failed"
