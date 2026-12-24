@@ -4,7 +4,7 @@ Applies ONLY to the M5 Max Studio. Set up 2026-10-25.
 
 Browsers (Chrome with Google Advanced Protection in particular) warn on every visit to the plain
 HTTP pages. Caddy terminates TLS in front of them with its own local certificate authority; the
-HTTP ports keep working.
+HTTP ports listen on `127.0.0.1` only, so Caddy is the one way in from the LAN.
 
 | Service | HTTPS | Backend |
 | --- | --- | --- |
@@ -25,10 +25,12 @@ Replace `STUDIO-HOSTNAME` and `STUDIO-LAN-IP` in `/opt/homebrew/etc/Caddyfile`, 
 
 ```
 caddy fmt --overwrite /opt/homebrew/etc/Caddyfile
-caddy validate --config /opt/homebrew/etc/Caddyfile
+caddy adapt --config /opt/homebrew/etc/Caddyfile >/dev/null && echo ok
 brew services start caddy
 ```
 
+- Check the file with `caddy adapt`, not `caddy validate`: validate loads the TLS app, and from a login shell that uses
+  the per-user data directory, so it can create a second CA there. One was found on the Studio on Dec 22.
 - `auto_https disable_redirects` keeps Caddy off port 80.
 - As a Homebrew service Caddy keeps its data in `/opt/homebrew/var/lib/caddy`; the CA root is
   `/opt/homebrew/var/lib/caddy/pki/authorities/local/root.crt`. Never copy `root.key` anywhere.
@@ -36,14 +38,24 @@ brew services start caddy
 - After editing the Caddyfile, restart the service **as yourself, never with sudo**:
   brew services restart caddy
   The job is a gui-domain LaunchAgent, verified 2026-11-23: launchctl print
-  gui/503/sh.brew.caddy resolves to ~/Library/LaunchAgents/sh.brew.caddy.plist with
-  active count 1. brew services list reports the same: started, owner ewagner, that
-  plist. No caddy job exists in /Library/LaunchDaemons, so a sudo restart addresses a
+  gui/$(id -u)/sh.brew.caddy resolves to ~/Library/LaunchAgents/sh.brew.caddy.plist with
+  active count 1. brew services list reports the same: started, owned by the login
+  user, that plist. No caddy job exists in /Library/LaunchDaemons, so a sudo restart addresses a
   system-domain job that is not there and leaves the running agent serving the old
   config while you believe otherwise. Never start Caddy by hand with caddy start,
   which inherits neither that domain nor its environment. Confirm a reload by content,
   not by exit status: launchctl print gui/$(id -u)/sh.brew.caddy | head -3, then curl
   the certificate chain and check its issuer.
+
+## Upgrade
+
+`caddy-upgrade.sh`: tests both HTTPS sites, upgrades, renews the firewall entry, restarts, tests again. Then load both
+pages from another device, since the script tests from the Studio only.
+
+The macOS firewall lists Caddy by its versioned path (`/opt/homebrew/Cellar/caddy/<version>/bin/caddy`), so each upgrade
+needs a new entry. On macOS 27.3 `socketfilterfw --add` exits 0 but lists nothing while the deleted version is still
+listed: remove the old entry first. A bare `brew upgrade` skips this step.
+
 ## Trust the CA (once per device)
 
 The System keychain covers every account on a Mac, guest accounts included.
@@ -87,6 +99,7 @@ resolve, while the Studio's IP is reachable through the router.
 | --- | --- |
 | `ERR_CERT_AUTHORITY_INVALID` | This device does not trust the CA yet |
 | `ERR_SSL_PROTOCOL_ERROR` / "sent an invalid response" | HTTPS sent to the plain HTTP port (8080 or 9090); use 8443 / 9443 |
+| Name and IP both work with `curl` or Safari, Chrome fails (`ERR_ADDRESS_UNREACHABLE`) | Chrome's Local Network permission on that Mac: System Settings → Privacy & Security → Local Network, turn both Google Chrome and Google Chrome Helper (Aperitif) off and on, reopen Chrome. Duplicate rows can be removed with the minus button |
 | Name fails, IP works | Different subnet (Bonjour does not cross it): hosts entry or IP link |
 | `curl -v https://STUDIO-HOSTNAME.local:8443` shows `SSL certificate verify ok` but the browser fails | The browser, not the setup: quit it fully and retry; Chrome's Secure DNS can also break `.local` names |
 

@@ -12,6 +12,13 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   carry it. Installed copies in `/usr/local/bin` and the reassert LaunchDaemon are untouched.
 
 ## 2026-12-24
+- docs: new `m5/docs/HANDOFF.md`, the one place for live versions, ports, restart steps and known-wrong older claims; it
+  replaces three local November handoffs. README, system profile, router policy, HTTPS, operations and `CONTEXT.md`
+  updated to match. Why: mlx-serve went to 26.12.6 on Dec 22 but every doc still said 26.12.2, so another chat found out
+  only from an error message; and `CONTEXT.md` told new sessions to load a Nov 8 picture with Flash and Gemma running.
+  Also recorded: Open WebUI 0.14.0 -> 0.14.3 and Caddy 2.11.7 -> 2.11.9 (both Dec 22). Withdrawn: 0.0408 Wh/1k (divided
+  by the retracted 164.7 tok/s). Local account name removed from `m5-max-https.md`. Result: Dec 22 bench on 26.12.6,
+  two runs: decode 143.9 / 142.7 tok/s, TTFT 116 / 123 ms, prefill 5,923 / 5,882 tok/s at 7.8K.
 - `caddy-upgrade.sh`: remove the deleted version's firewall entry before adding the new one. Why: 07881e6 committed the
   earlier draft, which adds first; on macOS 27.3 `socketfilterfw --add` exits 0 but lists nothing while the old
   versioned path is still listed, so the script stops before restarting Caddy. The Dec 22 entry describes the fixed

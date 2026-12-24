@@ -4,7 +4,7 @@ Applies ONLY to the M5 Max Studio 128 GB host. Generic M-series Studios running 
 Gemma 4 build for friends-and-family hosting (houdini account, `gemma/` folder) do not
 use any of this: no Flash-Next, no mlx-serve, no 128 GB memory budget.
 
-Current as of 2026-12-06 (qwen4 mode; classic-mode sections last revised 2026-11-03). Dated history is in `CHANGELOG.md`; the switch from the
+Current as of 2026-12-24 (qwen4 mode, engine 26.12.6; short current-state summary: `HANDOFF.md`; classic-mode sections last revised 2026-11-03). Dated history is in `CHANGELOG.md`; the switch from the
 LM Studio GGUF to mlx-serve is planned and tracked in `M5_MAX_MLX_SWITCH_PLAN.md`.
 Gemma moved from LM Studio to a second mlx-serve on Nov 3 (see Gemma below); the GGUF and
 LM Studio were removed the same day after the blind quality check.
@@ -19,13 +19,14 @@ brings back Flash-Next + Gemma (the sections below Current mode) in about a minu
 | Model | Qwen4-35B-A3B, MLX pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit` (57 GB, 8-bit throughout, 8-bit MTP head, vision included), identifier `qwen4-35b-a3b` |
 | Files | `~/.mlx-serve/packs/Qwen4-35B-A3B-MLX-Serve-8bit`, linked as `~/.mlx-serve/models/qwen4-35b-a3b`. The 4-bit fallback pack (`unsloth/Qwen4-35B-A3B-MLX-4bit`) was deleted Dec 10; Flash and Gemma weights stay in the Hugging Face cache for classic mode |
 | MTP head | `model-mtp.safetensors` (8-bit g64): Qwen's Dec 7 update via ddalcu `9b3ef1d4`, live since Dec 10. Depth adaptive (no `--mtp-max-depth`). Acceptance is only in the log's `[spec-stats] mode=mtp` lines (`drafted`, `accepts`, `attempts`; `depth=` is the planner's ceiling); `/metrics.json` has no acceptance counters |
-| Engine | mlx-serve 26.12.2, Homebrew tap `ddalcu/mlx-serve`, `brew pin`ned |
+| Engine | mlx-serve 26.12.6 (MLX 0.33.0) since Dec 22, 26.12.2 before; Homebrew tap `ddalcu/mlx-serve`, `brew pin`ned |
 | Server | `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve-qwen4` (template `m5/launchd/qwen4/`): `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. Flash and Gemma agents `launchctl disable`d |
 | Logs | `~/.mlx-serve/logs/mlx-serve-11234.log`, `~/Library/Logs/mlx-serve-qwen4.log` |
 | Auto Router | v1.6.0: quick route thinking off (`FAST_KWARGS {"enable_thinking": false}`), strong `high` cap 16384, deep `xhigh` cap 32768; task model `qwen4-35b-a3b` (thinking off) |
 | Personas | Qwen4-* (8, cloned from Flash-*, effort medium -> high, IT-Deep xhigh); Flash-* and Gemma-* hidden |
 | Measured (Dec 6, effort high) | decode 135 tok/s on 512 tokens, TTFT 134 ms, prefill 5,910 tok/s @ 7.8K; wired ~40 GB idle |
 | Measured (Dec 15, `llm-bench.py` label `qwen4-ref`) | decode 132.8 tok/s, TTFT 134 ms; prefill 5,905 / 5,674 / 5,513 / 5,310 tok/s at 7.8K / 32K / 64K / 121K; decode 160 / 142 / 124 at 32K / 64K / 121K; 2 requests at once 83.8 each, 164.4 total; wired ~45 GB idle, 51.4 GB peak at 121K, no swap |
+| Measured (Dec 22, 26.12.6, `llm-bench.py` label `default`, two runs) | decode 143.9 / 142.7 tok/s on 512 tokens, TTFT 116 / 123 ms, prefill 5,923 / 5,882 tok/s at 7.8K. Other options than `qwen4-ref`, so not a clean before and after |
 | MTP on vs off (Dec 15, same prompt, `enable_mtp` per request) | 1.18x on a short prompt (125.9 vs 107.0 tok/s), about 1.1-1.36x at 123.5K tokens; old vs new head the same day 136.1 vs 134.5 tok/s. Temperature-0 output with MTP on differs from MTP off (float order in batched verification) |
 | Graded (140 items: base 20, hard 36, vision 39, 12-turn chat 36, ~110K code 9) | 127 and 129 in two runs. Same set: unsloth MLX 4-bit 120; unsloth UD-Q8_K_XL GGUF on Splash 132 / 127. Misses: the ~116K lookup among near-identical lines 3 of 6, the clock image deep in the chat, and the serial number every run (reads "Q0O8" as "Q008" even with slashed zeros and at 2x size) |
 | Backups | classic router valves, task model and replaced router code in `~/.config/macllm-stack/`; Open WebUI DB before the switch: `~/open-webui-data/webui-pre-qwen4-20261206-1220.db` |
@@ -42,7 +43,7 @@ gains on hard reasoning (Dec 6).
 | Model | Qwen3.8-Flash-Next, MLX pack `ddalcu/Qwen3.8-Flash-Next-MLX-Serve-mixed-4-8bit`, identifier `flash-next` |
 | Files | Hugging Face cache snapshot, linked as `~/.mlx-serve/models/flash-next` (the link name is the model id). 94.7 GB: ~100 weight shards (~65 GB), `ngram_table.bin` (30 GB), `model-vision.safetensors` (856 MB); MTP head inside the shards |
 | Quant | 4-bit affine (mixed 4/8-bit); arch `qwen4_exp` (48 layers: Gated DeltaNet 3:1 with Qwen Sparse Attention, 512-expert MoE, 10 routed + 1 shared) |
-| Engine | mlx-serve 26.12.2 (shared with qwen4 mode; 26.11.2 with MLX 0.32.5 from Nov 17), Homebrew tap `ddalcu/mlx-serve`, `brew pin`ned |
+| Engine | mlx-serve 26.12.6 (shared with qwen4 mode; 26.11.2 with MLX 0.32.5 from Nov 17), Homebrew tap `ddalcu/mlx-serve`, `brew pin`ned |
 | Server | `127.0.0.1:11234` only (the mlx-serve default is `0.0.0.0`), OpenAI-compatible `/v1`, `/health`, `/metrics.json` |
 | Process | LaunchAgent `com.$USER.mlx-serve` (KeepAlive, ThrottleInterval 30), template `m5/launchd/mlx-serve.plist.template` |
 | Logs | `~/.mlx-serve/logs/mlx-serve-11234.log` (rotates at 32 MB), `~/Library/Logs/mlx-serve.log` |
@@ -173,8 +174,8 @@ Source text for the Open WebUI memories about this host (Settings → Personaliz
 `owui-memories.py` reads this section: each numbered item is one memory, keyed by the text before
 its first colon (parts in parentheses ignored); `--apply` replaces the memory with the same key or adds it. Keep the keys stable.
 
-1. M5 Max LLM engine (Dec 6): one model, Qwen4-35B-A3B (qwen4-35b-a3b, MLX 8-bit pack
-   ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit, vision included), runs on mlx-serve 26.12.2 at
+1. M5 Max LLM engine (Dec 22): one model, Qwen4-35B-A3B (qwen4-35b-a3b, MLX 8-bit pack
+   ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit, vision included), runs on mlx-serve 26.12.6 at
    127.0.0.1:11234, LaunchAgent com.$USER.mlx-serve-qwen4, 192K context, MTP on, 2 concurrent
    requests, metrics at /metrics.json. Flash-Next and Gemma 4 are stopped and hidden;
    llm-stack.py status shows the mode, llm-stack.py classic brings them back (Flash :11234,
@@ -185,9 +186,9 @@ its first colon (parts in parentheses ignored); `--apply` replaces the memory wi
    high or xhigh). Auto Router v1.6.0 sends quick replies with thinking off, strong ones at
    high (cap 16384 tokens) and deep ones at xhigh (cap 32768). Qwen4-* personas send high
    (Qwen4-IT-Deep xhigh); titles and tags run thinking off. max_tokens is the real time limit.
-3. M5 Max measured performance (Dec 6): Qwen4-35B-A3B 8-bit on mlx-serve decodes 135 tok/s,
-   5,900 tok/s prefill at 7.8K, 134 ms TTFT; wired ~40 GB idle, no swap. Graded 127 and 129 of
-   140 items in two runs (4-bit pack 120). Weak spots: an exact lookup among near-identical lines
+3. M5 Max measured performance (Dec 22): Qwen4-35B-A3B 8-bit on mlx-serve 26.12.6 decodes about
+   143 tok/s, 5,900 tok/s prefill at 7.8K, about 120 ms TTFT; wired ~40 GB idle, no swap. Graded
+   127 and 129 of 140 items in two runs on 26.12.2 (4-bit pack 120). Weak spots: an exact lookup among near-identical lines
    at ~116K tokens, and fiddly images late in a long chat, where it can spend its whole token cap
    thinking.
 
@@ -197,7 +198,7 @@ The repo-workflow and M5-scope memories from Oct 23 are unchanged.
 
 ## Still open
 
-- qwen4 mode: run 1-2 weeks (from Dec 6), then delete the 4-bit fallback pack in `~/.mlx-serve/packs/`.
+- Rerun the graded set on 26.12.6 (the 127 and 129 are from 26.12.2).
 - A later mlx-serve whose llama.cpp loads Qwen4 GGUFs: UD-Q8_K_XL could then run without Splash.
 - `max_tokens` on personas used outside Auto.
 - Classic mode only: Gemma drafter (`--drafter`) never tried. The Oct 27 swap watch closed without swap growth.
@@ -218,3 +219,8 @@ monitor endpoints (MONITOR_FLS_URL/MONITOR_G4_URL), not the model;
 model identity is not recorded in the peaks file (schema 4 candidate).
 Power high-water 121.5 W (2026-11-27T06:51) unattributed - no solo gate
 on power writes; 92.7 W stands as the known-solo-workload ceiling.
+
+Engine era 3: mlx-serve 26.12.x, Qwen4 alone since 2026-12-06; 26.12.6 since 2026-12-22. The monitor's peak guard could
+not reject anything from Nov 16 to Dec 22, so every peak stamped in that window is unverified, including the accepted
+fls 137.78 above. On Dec 22 the guard was fixed, a peak now needs a 256-token reply, `q4` (234.9) and `fls` (140.2) were
+cleared, and `q4` came back at 143.1 on the benchmark.

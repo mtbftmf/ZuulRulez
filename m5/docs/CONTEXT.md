@@ -1,7 +1,9 @@
 # ZuulRulez Monitor — Session Context
 
-> Feed this file to any LLM session before working on the monitor code.
-> Last updated: 2026-11-08 (session 5)
+> **Read `HANDOFF.md` first.** It has what is running now. This file is history plus the commit rules.
+> The body dates from 2026-11-08 to 2026-11-17, when Flash-Next and Gemma 4 ran side by side. Both have been stopped
+> since 2026-12-06: Qwen4-35B-A3B is the only model. Corrected 2026-12-24: engine section title, deploy steps, peaks,
+> energy figure.
 
 ---
 
@@ -44,7 +46,7 @@ MLX_POLL_INTERVAL = 5
 PM_INTERVAL       = 5       # powermetrics sample interval (seconds)
 ```
 
-### Two mlx-serve instances (M5 Max)
+### Two mlx-serve instances (classic mode, stopped since 2026-12-06)
 - Port 11234 — Flash-Next (fls), workhorse for deep reasoning, 73.7 GiB resident
 - Port 11235 — Gemma 4 (g4), router/vision/tasks (26B MoE), evicts when idle
 
@@ -86,8 +88,8 @@ PM_INTERVAL       = 5       # powermetrics sample interval (seconds)
 ### Lifetime-max peaks
 - `_max_tps` (dict, keyed by model) and `_max_pwr_mw` (float) tracked and persisted
 - File: `~/.local/share/macmonitor_peaks.json` (includes `max_pwr_ts` timestamp)
-- Loaded at startup via `_load_peaks()`; written via `_save_peaks()` only on new peak
-- Verified peaks: g4 max 111 t/s, fls max 81 t/s, PWR max 78.4W
+- Loaded at startup via `_load_peaks()`; `_save_peaks()` runs on every qualifying solo reply, not only on a new peak
+- Current peaks and how far to trust them: `HANDOFF.md` section 5
 
 ### Graph series (web dashboard)
 | Series | Color | Scale | Notes |
@@ -109,11 +111,8 @@ PM_INTERVAL       = 5       # powermetrics sample interval (seconds)
 
 ### Process management
 - **System LaunchDaemon** — `/Library/LaunchDaemons/com.user.macmonitor.plist`
-- **`KeepAlive` is true** — `sudo launchctl stop` immediately relaunches. To deploy:
-  ```zsh
-  cp ~/ZuulRulez-monitor/src/mac_monitor.py ~/.local/bin/mac_monitor.py
-  sudo kill $(pgrep -f mac_monitor)
-  ```
+- **`KeepAlive` is true** — `sudo launchctl stop` immediately relaunches. `~/.local/bin/mac_monitor.py` is a symlink to
+  the worktree, so there is nothing to copy. To deploy, restart with the block in `HANDOFF.md` section 5.
 - Python 3.14 (not Homebrew 3.15 — lacks tkinter)
 - Logs: `~/Library/Logs/macmonitor.log` / `macmonitor.err`
 
@@ -159,7 +158,7 @@ for(let i=6;i<mem.length;i++){const dd=mem[i][1]-mem[i-6][1],dc=Math.min(10,Math
 |---|---|---|
 | Sustained generation | ~49 W | Combined SoC (CPU+GPU+ANE); DRAM excluded |
 | Peak (5s average) | **92.6 W** | Post-regex-fix only (pre-5e4296f entries are CPU-only); `max_pwr_mw` 92615, max_pwr_ts 2026-11-11T07:33:30, read from `~/.local/share/macmonitor_peaks.json`. Set during the `llm-bench.py --sweep 100000,130000,185000` run (07:30-07:37); the benchmark does not stamp its steps, so which step is not known. Previous peak 85.0 W (2026-11-09T08:41:27). |
-| Wh/1k tokens | **0.0408 Wh/1k** | Measured 2026-11-09; flash-next :11234 decode-only; 8,000 tokens; 58.8 W median SoC; 41.2% powermetrics coverage; DRAM excluded; lower bound. |
+| Wh/1k tokens | **withdrawn** (was 0.0408) | Do not publish. The 2026-11-09 figure divided by 164.7 tok/s, a retracted reading, and scaled power by the 41.2% sampling coverage. 58.8 W at 83.5 tok/s is about 0.196 Wh/1k: an estimate until rerun. DRAM excluded. |
 | T/W at load | ~3.2 tok/s/W | g4+fls combined, 126 t/s / 39W |
 | Models on disk | 100G + 15G (GiB) | `du -shL` symlinks |
 | Flash weight files | 70.1 GiB (75.3 GB decimal) | safetensors index byte sum |

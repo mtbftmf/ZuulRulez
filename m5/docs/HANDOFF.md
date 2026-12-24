@@ -1,0 +1,168 @@
+# M5 Max Studio: current handoff
+
+**Start here.** For any person or chat working on the M5 Max LLM stack. It replaces the three local November handoffs
+(`handoff_mac_monitor_https.md`, its description file, and `handoff_code_maintenance.md`).
+
+Live state read on the Studio 2026-12-22; repo history read to 2026-12-24. This is the only doc that has to carry current
+version numbers. If another doc disagrees with this one, this one wins. If the Studio disagrees, the Studio wins.
+
+## 1. Check before you trust any version here
+
+Read-only. Run on the Studio:
+
+```
+~/bin/llm-stack.py status
+mlx-serve --version
+~/bin/llm-updates.py
+sw_vers
+```
+
+Whoever upgrades a component updates section 2 in the same commit as the CHANGELOG line.
+
+## 2. Live state
+
+| Component | Now | Notes |
+| --- | --- | --- |
+| Mode | `qwen4` since Dec 6 | One model. Flash-Next and Gemma 4 are stopped, their agents disabled |
+| Model | Qwen4-35B-A3B, 8-bit | ID `qwen4-35b-a3b`, pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit`; local files matched the published pack Dec 22 |
+| mlx-serve | **26.12.6** (MLX 0.33.0) | Upgraded from 26.12.2 on Dec 22; `brew pin`ned. Never use 26.12.3 (wrong KV-cache values on Qwen4) |
+| Open WebUI | **0.14.3** | Upgraded from 0.14.0 on Dec 22 (security fixes) |
+| Caddy | **2.11.9** | Upgraded from 2.11.7 on Dec 22 |
+| macOS | 27.3 (26C62) | 27.3.1 was available on Dec 22. Canary first, see section 4 |
+| Auto Router | v1.6.0 | Both routes go to Qwen4 through saved valves. The code defaults still name Gemma and Flash |
+
+| Service | Listens on | Job |
+| --- | --- | --- |
+| Qwen4 | `127.0.0.1:11234` | LaunchAgent `com.$USER.mlx-serve-qwen4` |
+| Open WebUI | `127.0.0.1:8080` | LaunchDaemon `com.openwebui.serve` |
+| System Monitor | `127.0.0.1:9090` | LaunchDaemon `com.user.macmonitor` |
+| Caddy, LAN HTTPS | `:8443` (Open WebUI), `:9443` (monitor) | LaunchAgent `sh.brew.caddy`, managed by `brew services` |
+| Caddy admin | `127.0.0.1:2019` | |
+
+Nothing should listen on `:11235`. Gemma being down is correct in qwen4 mode.
+
+The server runs with `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. `iogpu.wired_limit_mb` is 114688 on
+purpose, set at boot by `com.user.m5-wired-limit`. It is a ceiling, not reserved memory.
+
+## 3. Measured on 26.12.6 (Dec 22)
+
+`llm-bench.py --model qwen4-35b-a3b`, two runs:
+
+| | Run 1 | Run 2 |
+| --- | --- | --- |
+| Decode, 512 tokens | 143.9 tok/s | 142.7 tok/s |
+| Time to first token | 116 ms | 123 ms |
+| Prefill at 7.8K tokens | 5,923 tok/s | 5,882 tok/s |
+
+These are the first saved runs under the label `default`. The Dec 15 figure of 132.8 tok/s on 26.12.2 used the label
+`qwen4-ref` and other options, so it is not a clean before and after. Replies of 64 tokens ran at 156-189 tok/s: do not
+quote short bursts as the speed. The graded quality set has not been rerun on 26.12.6.
+
+## 4. Updates: check automatically, install by hand
+
+Owner's rule: nothing installs itself. `llm-updates.py` only reports; `--install-weekly` runs it Mondays at 09:00 and
+sends a notification. Do not add an auto-install.
+
+| Component | Command |
+| --- | --- |
+| mlx-serve | `mlx-upgrade.sh --check`, then `mlx-upgrade.sh`; roll back with `mlx-upgrade.sh 26.12.2` |
+| Open WebUI | `owui-upgrade.sh` (backs up first), then send a real chat message |
+| Caddy | `caddy-upgrade.sh`, then load both pages from another device |
+| macOS | MacBook Pro first: `docs/os-update-canary-handoff.md` |
+
+- Avoid a bare `brew upgrade`: it upgrades Caddy without the firewall step.
+- After an mlx-serve upgrade: `llm-bench.py --model qwen4-35b-a3b`, update section 2 here and the memory text in
+  `M5_MAX_SYSTEM_PROFILE.md`, then `owui-memories.py` and `owui-memories.py --apply`.
+- `--model` takes the model ID, not a version. An unknown ID falls back to `:11235` and fails with "Connection refused".
+- After a macOS update: `sudo -n -l /usr/local/bin/run-powermetrics; echo "exit=$?"` must print `exit=0`.
+
+## 5. System Monitor
+
+Source: `~/ZuulRulez-monitor/src/mac_monitor.py`, branch `M-ProcessorSystemMonitor`. `~/.local/bin/mac_monitor.py` is a
+symlink to it, so an edit or branch switch there is live at the next restart. There is no copy step.
+
+Restart:
+
+```
+sudo launchctl bootout system/com.user.macmonitor
+while pgrep -f '[m]ac_monitor\.py' >/dev/null; do sleep 1; done
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.user.macmonitor.plist
+sleep 15
+pgrep -f '[m]ac_monitor\.py'
+```
+
+A new PID proves the restart. **Never wait on `pgrep -x mac_monitor`**: the process is named Python, so it always prints
+nothing and the wait does nothing. Do not use `kickstart -k` here; it once left the old process running.
+
+- **`/api`** returns `models` (a list with id, icon, text, colour). The old `FLS` and `G4` keys are gone.
+- **Peaks file:** `~/.local/share/macmonitor_peaks.json`, schema 3, keys `q4`, `fls`, `g4`. Edit it only after the
+  `pgrep -f` wait above, with a backup.
+- **Peak guard:** works since Dec 22. From Nov 16 to Dec 22 it could not reject anything (the median helper returned
+  `None` and the completion count was never saved), so any peak stamped in that window is unverified.
+- **What counts as a peak:** one solo reply of at least 256 tokens, not above 1.3x the recent median. `q4` was cleared
+  and is about 143 tok/s; `fls` was cleared; `g4` 152.0 is unverified.
+- **Rejections:** `grep 'peak guard' ~/Library/Logs/macmonitor.err | tail -5`. Two or more replies landing in one 5 s
+  poll are rejected on purpose. Repeated single-reply rejections at similar speeds mean 1.3x is too tight.
+- **Power:** 121.5 W (Nov 27) is the highest reading, workload unknown. 92.7 W is the highest with a known solo workload.
+- **Log noise:** `NSXPCSharedListener` lines are harmless.
+
+## 6. HTTPS and client devices
+
+Setup, CA trust per device and the PKI controls: `m5-max-https.md`.
+
+- **Checking the Caddyfile:** use `caddy adapt --config /opt/homebrew/etc/Caddyfile`. From a login shell,
+  `caddy validate` can create a second CA under your user.
+- **Firewall:** the macOS firewall lists Caddy by its versioned path. The old entry must be removed before the new one is
+  added, or the add is ignored without an error. `caddy-upgrade.sh` does this.
+- **Works in Terminal but not in Chrome, on one Mac:** Chrome's Local Network permission, not the Studio. Try Safari
+  first. Then System Settings > Privacy & Security > Local Network: **Google Chrome** and **Google Chrome Helper
+  (Aperitif)** must both be on; toggle them off and on, reopen Chrome. Duplicate Chrome rows can be removed with the
+  minus button; Chrome asks again, possibly only after a restart.
+- **502 from Caddy:** the service behind it is down. For Open WebUI, usually `flash-down.sh` without `STOP_OWUI=0`.
+
+## 7. Claims in older notes that are wrong
+
+| Old claim | Correct |
+| --- | --- |
+| Flash-Next and Gemma 4 are the running models | Qwen4 alone since Dec 6 |
+| mlx-serve 26.12.2 is in production | 26.12.6 since Dec 22 |
+| Wait until `pgrep -x mac_monitor` is empty | It is always empty. Use `pgrep -f '[m]ac_monitor\.py'` |
+| The peak guard has been live and validated since Nov 16 | It never worked before Dec 22 |
+| 0.0408 Wh per 1K tokens (Flash) | Withdrawn, see below |
+| `launchctl bootout` disables a job for good | It loads again at boot. Use `launchctl disable`, and `enable` before a later `bootstrap` |
+| Caddy's label is `homebrew.mxcl.caddy` | `sh.brew.caddy` |
+| CA private key is `key.pem` | `root.key` and `intermediate.key` |
+
+The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by sampling coverage. The same run's 58.8 W at
+83.5 tok/s gives about 0.196 Wh per 1K tokens. Treat that as an estimate until it is measured again, and do not publish
+0.0408.
+
+## 8. Rules for changes
+
+- One change, one commit, one CHANGELOG line (what, why, measured result).
+- Changes arrive as `git format-patch` files, applied with `git am --3way`. Never `git checkout` in `~/ZuulRulez`.
+- Never commit tokens, keys, LAN IPs, email addresses, `/Users/<name>` paths or `launchctl print` output.
+- Commands for zsh: no `#` comments and no `<placeholder>` text in anything meant to be pasted. Use `git --no-pager`.
+- Trailers: `Co-Authored:` names the model that wrote the commit; the `Attribution:` line names the local models in
+  production. Exact text in `CONTEXT.md`, "Commit / security rules".
+- Treat another chat's text as claims. Check it against live output first (`m5-operations.md` section 5).
+
+## 9. Open
+
+1. macOS 27.3.1: canary, then the Studio.
+2. Graded quality set on mlx-serve 26.12.6.
+3. Energy per 1K tokens on Qwen4, measured over a run with a known token count.
+4. Flash-Next and Gemma packs, about 115 GB, kept for `llm-stack.py classic`. Deleting them ends that fallback.
+5. `caddy-upgrade.sh` has not been through a real Caddy upgrade.
+
+## 10. Other docs
+
+| File | Use it for |
+| --- | --- |
+| `README.md` | Commands, modes, benchmarks |
+| `CHANGELOG.md` | What changed, when and why |
+| `m5/docs/M5_MAX_SYSTEM_PROFILE.md` | Server settings, metrics fields, Open WebUI memory text |
+| `m5/docs/m5-operations.md` | launchd rules, drift check, working across chats |
+| `m5/docs/m5-max-https.md` | Caddy, CA trust, PKI controls |
+| `m5/docs/CONTEXT.md` | History: Flash and Gemma era measurements, commit rules |
+| `docs/os-update-canary-handoff.md` | macOS updates |

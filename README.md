@@ -1,5 +1,7 @@
 # MacLLM: local LLM stack on a Mac Studio M5 Max
 
+**New here, or a new chat? Read [`m5/docs/HANDOFF.md`](m5/docs/HANDOFF.md) first:** what is running now, current versions, and which older notes are wrong.
+
 Generic single-model Gemma 4 builds for other Studios live in [`gemma/`](gemma/README.md); everything else in this README is the M5 Max.
 
 Local LLM setup behind Open WebUI, with a scoring router that picks a route (and reasoning effort) per message. Two modes, switched with one command (`llm-stack.py`, see [Single-model mode](#single-model-mode-qwen4-35b-a3b)):
@@ -15,20 +17,22 @@ Everything runs on the Mac; the model servers are localhost-only. The Stack and 
 
 | Component | Setting |
 | --- | --- |
-| Hardware | Mac Studio M5 Max (18 CPU / 40 GPU), 128 GB, 1 TB, macOS 27.2 |
+| Hardware | Mac Studio M5 Max (18 CPU / 40 GPU), 128 GB, 1 TB, macOS 27.3 |
 | Mode | `~/.config/macllm-stack/mode`: `qwen4` since Dec 6 (`~/bin/llm-stack.py status`) |
-| qwen4: model and server | `qwen4-35b-a3b` = MLX pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit` (57 GB, vision and MTP included) in `~/.mlx-serve/packs/`, linked as `~/.mlx-serve/models/qwen4-35b-a3b`; mlx-serve 26.12.2 on `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve-qwen4`: `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. Wired ~40 GB idle |
+| qwen4: model and server | `qwen4-35b-a3b` = MLX pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit` (57 GB, vision and MTP included) in `~/.mlx-serve/packs/`, linked as `~/.mlx-serve/models/qwen4-35b-a3b`; mlx-serve 26.12.6 on `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve-qwen4`: `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. Wired ~40 GB idle |
 | classic: workhorse | `flash-next` = MLX pack `ddalcu/Qwen3.8-Flash-Next-MLX-Serve-mixed-4-8bit` (4-bit affine, ~65 GB weights + 30 GB n-gram table mmapped), via `~/.mlx-serve/models/flash-next`. Vision and MTP included |
-| classic: Flash server | [mlx-serve](https://github.com/ddalcu/mlx-serve) (26.12.2 now, `brew pin`ned; 26.11.2 when measured) on `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve`: `--ctx-size 196608 --mtp --no-pld --max-concurrent 2 --metrics` |
+| classic: Flash server | [mlx-serve](https://github.com/ddalcu/mlx-serve) (26.12.6 now, `brew pin`ned; 26.11.2 when measured) on `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve`: `--ctx-size 196608 --mtp --no-pld --max-concurrent 2 --metrics` |
 | classic: router / vision / tasks | `gemma-4-26b-a4b-it-qat` = MLX pack `mlx-community/gemma-4-26B-A4B-it-qat-4bit` (~15 GB) via `~/.mlx-serve/models/gemma-4-26b-a4b-it-qat`, in a second mlx-serve on `127.0.0.1:11235`, LaunchAgent `com.$USER.mlx-serve-gemma`: `--ctx-size 32768 --max-concurrent 2 --metrics`. Thinking off unless a request turns it on (Gemma-* personas do). Moved from LM Studio Nov 3 |
-| Rollback | qwen4 → classic: `~/bin/llm-stack.py classic` (about a minute; Flash and Gemma packs stay on disk). 8-bit → 4-bit Qwen4 pack: `llm-stack.py pack 4bit`. The Flash GGUF and LM Studio were removed Nov 3 after the blind quality check (`llm-compare.py`). Recovery from a broken mlx-serve or pack: the pin keeps mlx-serve at 26.12.2, `~/bin/mlx-upgrade.sh <version>` goes back to an earlier release (a prebuilt download, about a minute), and the packs re-download with `hf download` into the Hugging Face cache |
-| Front end | Open WebUI 0.12, launchd daemon on `:8080`, data in `~/open-webui-data` |
-| HTTPS | Caddy (`brew services`) with its own local CA: Open WebUI on `:8443`, System Monitor on `:9443`; HTTP ports still open. Setup, per-device CA trust and the two-network name issue: `m5/docs/m5-max-https.md` |
+| Rollback | qwen4 → classic: `~/bin/llm-stack.py classic` (about a minute; Flash and Gemma packs stay on disk). 8-bit → 4-bit Qwen4 pack: `llm-stack.py pack 4bit`. The Flash GGUF and LM Studio were removed Nov 3 after the blind quality check (`llm-compare.py`). Recovery from a broken mlx-serve or pack: the pin keeps mlx-serve at 26.12.6, `~/bin/mlx-upgrade.sh <version>` goes back to an earlier release (a prebuilt download, about a minute), and the packs re-download with `hf download` into the Hugging Face cache |
+| Front end | Open WebUI 0.14.3, launchd daemon on `127.0.0.1:8080`, data in `~/open-webui-data` |
+| HTTPS | Caddy (`brew services`) with its own local CA: Open WebUI on `:8443`, System Monitor on `:9443`; the HTTP ports are loopback only. Setup, per-device CA trust and the two-network name issue: `m5/docs/m5-max-https.md` |
 | GPU wired limit | `iogpu.wired_limit_mb` = 114688 (112 GiB), set at boot by the LaunchDaemon `com.user.m5-wired-limit` (it resets to 0 on reboot; see `m5/docs/m5-operations.md`) |
 
 ## Measured, qwen4 mode (Dec 6, 2026)
 
 Qwen4-35B-A3B 8-bit on mlx-serve 26.12.2, effort high: decode 135 tok/s (512 tokens), TTFT 134 ms, prefill 5,910 tok/s @ 7.8K; wired ~40 GB idle. Graded with `llm-compare.py` (140 items: base 20, hard 36, vision 39, 12-turn chat with images 36, ~110K-token codebase 9): 127 and 129 in two runs. Same set: unsloth MLX 4-bit 120; unsloth UD-Q8_K_XL GGUF on Splash 132 and 127; loop adapter (Splash) 126-128 at 27-42% lower decode. Details per tier in `CHANGELOG.md` (Dec 6).
+
+Dec 22, mlx-serve 26.12.6, `llm-bench.py --model qwen4-35b-a3b`, two runs: decode 143.9 / 142.7 tok/s (512 tokens), TTFT 116 / 123 ms, prefill 5,923 / 5,882 tok/s at 7.8K. Label `default`, so not a clean comparison with the `qwen4-ref` run below. The graded set has not been rerun on 26.12.6.
 
 Since Dec 10 the pack runs Qwen's updated MTP head (ddalcu `9b3ef1d4`); same-day A/B 136.1 vs 134.5 tok/s, so neutral on speed. Dec 15, `llm-bench.py ... --label qwen4-ref --mem --sweep 32000,64000,120000 --streams 2` (the cross-engine reference; other engines run the same command with their URL): decode 132.8 tok/s, TTFT 134 ms, prefill 5,905 / 5,674 / 5,513 / 5,310 tok/s at 7.8K / 32K / 64K / 121K (TTFT 22.9 s at 121K), decode 160 / 142 / 124 at 32K / 64K / 121K (the sweep document is a repetitive log, which suits speculative decoding), two requests at once 83.8 tok/s each and 164.4 total, peak wired 51.4 GB, no swap. MTP on vs off on the same prompt: 1.18x short (125.9 vs 107.0 tok/s), about 1.1-1.36x at 123.5K tokens. With MTP on, temperature-0 output is repeatable but not identical to MTP off (same distribution, different float order), so single-run score changes include that noise.
 
@@ -176,7 +180,9 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 | Metrics (tok/s, memory, TTFT) | `curl -s http://127.0.0.1:11234/metrics.json` (Flash), `:11235/metrics.json` (Gemma) |
 | Upgrade Open WebUI (with backup and rollback) | `~/bin/owui-upgrade.sh` |
 | Upgrade mlx-serve (stop, upgrade, restart, re-pin; rollback by version) | `~/bin/mlx-upgrade.sh --check`, then `~/bin/mlx-upgrade.sh`; roll back by version, e.g. `~/bin/mlx-upgrade.sh 26.10.3` |
-| Benchmark (finds the server that serves the model) | `python3 ~/bin/llm-bench.py --model flash-next` |
+| Check every component for updates (read-only, installs nothing) | `~/bin/llm-updates.py`; `--install-weekly` runs it Mondays 09:00 with a notification |
+| Upgrade Caddy (HTTPS test before and after, firewall entry) | `~/bin/caddy-upgrade.sh` |
+| Benchmark (finds the server that serves the model) | `python3 ~/bin/llm-bench.py --model qwen4-35b-a3b` (classic: `flash-next`). `--model` is the model ID, not a version: an unknown ID falls back to `:11235` and fails |
 | Benchmark at depth, with memory | `python3 ~/bin/llm-bench.py --model flash-next --long-ctx 28000 --mem` |
 | Context sweep, labeled for A/B (v2) | `python3 ~/bin/llm-bench.py --model flash-next --sweep 16000,24000,30000 --label fa-on` |
 | 1 vs 2 simultaneous requests (v2) | `python3 ~/bin/llm-bench.py --model flash-next --streams 2` |
@@ -211,7 +217,7 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 | `m5/launchd/` | LaunchAgent templates rendered by `install.sh --launchd`: `com.$USER.flash-up` (login script), `com.$USER.mlx-serve` (Flash server), `com.$USER.mlx-serve-gemma` (Gemma server), `com.$USER.m5-health-watch` (runs `m5-health-watch.sh` every 15 min, which also runs `m5-drift.sh`; logs only when a problem appears or clears), `com.$USER.m5-airplay-log` (runs `m5-airplay-log.sh` every minute; logs connections to the AirPlay Receiver ports) |
 | `m5/openwebui/` | Open WebUI functions (router, filter) |
 | `m5/config/` | Env templates; copy to `~/.config/` and fill in (never commit the filled-in file) |
-| `m5/docs/` | Host-specific notes, M5 Max only: system profile, Auto Router policy, mlx-serve switch plan, local HTTPS, operations notes (pass criteria, launchd rules, drift harness, patch and two-chat discipline) |
+| `m5/docs/` | Host-specific notes, M5 Max only: `HANDOFF.md` (start here), system profile, Auto Router policy, mlx-serve switch plan, local HTTPS, operations notes (pass criteria, launchd rules, drift harness, patch and two-chat discipline) |
 | `m5/tests/` | Fixed prompts for end-to-end comparisons (Test 1), the 10-prompt quality set and the graded tasks for `llm-compare.py`, and the vision tier's images (`vision/`, drawn by `make-vision-images.py`) |
 | `gemma/` | Generic Gemma 4 builds for other M-series Studios (houdini account, friends-and-family hosting): installer, up/down scripts, rebuild scripts (preflight, Golden Gate upgrade, bootstrap, verify), runbook, Open WebUI memory text. See `gemma/README.md`; none of the M5 stack applies there |
 | `docs/images/` | Diagram and efficiency chart |

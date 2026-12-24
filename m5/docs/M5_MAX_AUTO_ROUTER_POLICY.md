@@ -5,6 +5,11 @@ This policy applies only to the M5 Max 128 GB Studio ZuulRulez host.
 Do not treat this policy as a generic Gemma 4 local LLM template for other
 M-series Studios using a houdini account for friends and family hosting.
 
+> **Current mode is qwen4 (since 2026-12-06), router v1.6.0.** Both routes go to `qwen4-35b-a3b` on `127.0.0.1:11234`:
+> quick with thinking off, strong at `high` (cap 16384), deep at `xhigh` (cap 32768). These are saved valves in Open
+> WebUI, set by `llm-stack.py qwen4`; the defaults in the code still name Gemma and Flash, so resetting the valves sends
+> requests to `:11235`, where nothing listens. The "defaults" and "memory behavior" sections below describe classic mode.
+
 ## Repo scope
 
 - GitHub project: ZuulRulez

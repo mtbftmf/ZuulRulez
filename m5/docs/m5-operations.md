@@ -83,6 +83,8 @@ start. About 72 lines a day, no rotation.
   for i in {1..20}; do sudo launchctl print system/LABEL >/dev/null 2>&1 || break; sleep 0.5; done
   sudo launchctl bootstrap system /Library/LaunchDaemons/LABEL.plist
   ```
+- `pgrep -x SCRIPT_NAME` never matches a Python daemon: the process name is Python. Wait on `pgrep -f '[m]ac_monitor\.py'`
+  instead. The old form is always empty, so a wait built on it passes at once.
 - An edited plist is not an effective one. Confirm with `launchctl print` (`stdout path`, `stderr path`, `pid`) and
   `lsof -nP -p PID`, not with the plist alone.
 - A daemon that sets `UserName` gets its `StandardOutPath` / `StandardErrorPath` files created as that user, so the
