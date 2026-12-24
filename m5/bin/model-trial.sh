@@ -34,7 +34,7 @@
 #   TRIAL_LOOP_MATCH=<text in the wanted folder's path>. Labels get "-loop-<folder>" unless TRIAL_TAG is set. If Splash was not installed, the trial installs it and
 #   uninstalls it (and the tap) afterwards, unless KEEP=1.
 #   Same model on two engines:  KEEP=1 DRAFT_REPO=d/r model-trial.sh m/r, then ENGINE=mometal DRAFT_REPO=d/r model-trial.sh m/r
-# Settings (environment): TRIAL_PORT=11236  TRIAL_CTX=131072  HARD_RUNS=3  MTP=1 (0 = no --mtp)
+# Settings (environment): TRIAL_DL_TRIES=3  TRIAL_PORT=11236  TRIAL_CTX=131072  HARD_RUNS=3  MTP=1 (0 = no --mtp)
 #   KEEP=1 keeps the download for another run   STOP_GEMMA=0 leaves Gemma running (watch memory)
 #   STOP_FLASH=1 also stops Flash for the trial (both models unloaded; Open WebUI stays up but has no models)
 #   BASELINE=mlx-26.12 (Flash on 26.12.2; grade-diff compares with BASELINE and BASELINE-hard)
@@ -128,7 +128,7 @@ if curl -fsS -m 3 "$URL/v1/models" >/dev/null 2>&1; then die "something already 
 free_gb=$(df -g "$TRIAL_DIR" 2>/dev/null | awk 'NR==2{print $4}')
 [[ -z "$free_gb" || "$free_gb" -ge 40 ]] || die "only ${free_gb} GB free on the trial disk; need about 40"
 
-SERVE_PID=""; GEMMA_STOPPED=0; FLASH_STOPPED=0; SPLASH_INSTALLED=0; SPLASH_TAPPED=0
+DL_FAILED=""; SERVE_PID=""; GEMMA_STOPPED=0; FLASH_STOPPED=0; SPLASH_INSTALLED=0; SPLASH_TAPPED=0
 cleanup() {
   local rc=$?
   trap - EXIT INT TERM HUP
@@ -150,7 +150,10 @@ cleanup() {
   local d
   for d in "$DIR" "$DRAFT_DIR" "$LOOP_ROOT" "$([[ "$ENGINE" != mlx-serve ]] && echo "$SRC_DIR")" "$([[ "$ENGINE" == mometal ]] && echo "$CACHE_DIR")"; do
     [[ -n "$d" && -d "$d" ]] || continue
-    if [[ "$KEEP" != 1 ]]; then
+    if [[ "$d" == "$DL_FAILED" ]]; then
+      echo "  kept the partial download $(tilde "$d") ($(du -sh "$d" 2>/dev/null | cut -f1)): the same command resumes it;"
+      echo "  remove it with: $(basename "$0") --remove ${d##*/}"
+    elif [[ "$KEEP" != 1 ]]; then
       echo "→ Removing $(tilde "$d") ($(du -sh "$d" 2>/dev/null | cut -f1))"; rm -rf "${d:?}"
     else
       echo "  kept $(tilde "$d"); remove later with: $(basename "$0") --remove ${d##*/}"
@@ -167,14 +170,34 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
+# hf_get DIR REPO [hf download options]: up to TRIAL_DL_TRIES attempts (default 3), resuming each time; attempts
+# after the first set HF_HUB_DISABLE_XET=1 (plain HTTPS), since Xet transfers can fail mid-file ("CAS Client
+# Error ... error decoding response body", Dec 23, 35 of ~61 GB in). A download that still fails is kept, not
+# removed, so running the same command again resumes it.
+hf_get() {
+  local dest="$1" repo="$2"; shift 2
+  local n tries="${TRIAL_DL_TRIES:-3}"
+  for (( n = 1; n <= tries; n++ )); do
+    if (( n == 1 )); then
+      "$HF_BIN" download "$repo" --local-dir "$dest" "$@" >/dev/null && return 0
+    else
+      echo "  retry $n of $tries over plain HTTPS (HF_HUB_DISABLE_XET=1)"
+      HF_HUB_DISABLE_XET=1 "$HF_BIN" download "$repo" --local-dir "$dest" "$@" >/dev/null && return 0
+    fi
+    (( n < tries )) && sleep 10
+  done
+  DL_FAILED="$dest"
+  return 1
+}
+
 echo "→ Downloading $REPO to $(tilde "$DIR") (resumes if interrupted)${TRIAL_INCLUDE:+, only: $TRIAL_INCLUDE}"
 if [[ -n "$TRIAL_INCLUDE" ]]; then
   read -r -a PATS <<<"$TRIAL_INCLUDE"          # read, not word-splitting: the globs must reach hf unexpanded
   for p in "${PATS[@]}"; do                     # one call per pattern: hf and huggingface-cli parse --include differently
-    "$HF_BIN" download "$REPO" --local-dir "$DIR" --include "$p" >/dev/null || die "download of $p failed"
+    hf_get "$DIR" "$REPO" --include "$p" || die "download of $p failed"
   done
 else
-  "$HF_BIN" download "$REPO" --local-dir "$DIR" >/dev/null || die "download failed"
+  hf_get "$DIR" "$REPO" || die "download failed"
 fi
 du -sh "$DIR" | sed 's/^/  /'
 GGUF=""; MMPROJ=""
@@ -199,12 +222,12 @@ else
 fi
 if [[ -n "$DRAFT_REPO" ]]; then
   echo "→ Downloading drafter $DRAFT_REPO to $(tilde "$DRAFT_DIR")"
-  "$HF_BIN" download "$DRAFT_REPO" --local-dir "$DRAFT_DIR" >/dev/null || die "drafter download failed"
+  hf_get "$DRAFT_DIR" "$DRAFT_REPO" || die "drafter download failed"
   du -sh "$DRAFT_DIR" | sed 's/^/  /'
 fi
 if [[ -n "$TRIAL_LOOP_REPO" ]]; then
   echo "→ Downloading loop adapter $TRIAL_LOOP_REPO ($TRIAL_LOOP_INCLUDE) to $(tilde "$LOOP_ROOT")"
-  "$HF_BIN" download "$TRIAL_LOOP_REPO" --local-dir "$LOOP_ROOT" --include "$TRIAL_LOOP_INCLUDE" >/dev/null || die "loop adapter download failed"
+  hf_get "$LOOP_ROOT" "$TRIAL_LOOP_REPO" --include "$TRIAL_LOOP_INCLUDE" || die "loop adapter download failed"
   loops=$(find "$LOOP_ROOT" -name loop_adapter_mlx.json -not -path '*/.cache/*' -exec dirname {} \; | sort)
   [[ -n "$TRIAL_LOOP_MATCH" ]] && loops=$(grep -F -- "$TRIAL_LOOP_MATCH" <<<"$loops" || true)
   [[ -n "$loops" ]] || die "no loop_adapter_mlx.json under $(tilde "$LOOP_ROOT")${TRIAL_LOOP_MATCH:+ matching $TRIAL_LOOP_MATCH} (try TRIAL_LOOP_INCLUDE)"

@@ -12,6 +12,14 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   carry it. Installed copies in `/usr/local/bin` and the reassert LaunchDaemon are untouched.
 
 ## 2026-12-24
+- The FP8 trial itself never ran: `hf download` failed 20 minutes and 35 GB in, with a Xet transfer error (`CAS
+  Client Error: Format error: I/O error: error decoding response body`), and model-trial.sh then deleted the 35 GB
+  partial download. Changes: downloads (model, drafter, loop adapter) go through `hf_get`, which tries up to
+  `TRIAL_DL_TRIES` times (default 3), resuming each time, the second and later attempts with
+  `HF_HUB_DISABLE_XET=1` (plain HTTPS). A download that still fails is kept, whatever `KEEP` says, so the same
+  command resumes it; `--remove` deletes it. Why: a transient transfer error should not cost a 60 GB re-download.
+  Result: retry and fallback order checked with a stand-in `hf` (fails three times and keeps the folder; succeeds
+  on the HTTPS retry).
 - Open WebUI was down overnight (Caddy 502 on every device). Cause: the FP8 trial command started with
   `flash-down.sh`, which also boots out Open WebUI by default (`STOP_OWUI=1`); the closing `flash-up.sh` ran ~45
   minutes later, its `sudo launchctl print` asked for a password nobody typed (sudo's cached credentials had
