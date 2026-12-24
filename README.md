@@ -6,6 +6,11 @@ Two views from one process: a floating **desktop widget** (tkinter + PIL) and a
 
 ---
 
+**Live state of the Studio** (versions, ports, current peaks): `m5/docs/HANDOFF.md` on the `MacLLM` branch.
+Since Dec 6, 2026 it runs one model, Qwen4-35B-A3B, so only the 🌪 row shows.
+
+---
+
 ## What it shows
 
 | Label | Description |
@@ -16,10 +21,10 @@ Two views from one process: a floating **desktop widget** (tkinter + PIL) and a
 | SSD | SSD usage % |
 | GHz | P-cluster active frequency |
 | GPU | GPU HW active residency % |
-| PWR | CPU package power (mW) |
+| ⚡ | SoC package power, CPU + GPU + ANE: current / highest (W) |
 | SWP | Swap used / total (GB) |
 | THM | Thermal pressure level |
-| EFF | GPU residency ÷ CPU watts (%/W) |
+| T/W | Tokens per second per watt, last 30 s; `…` when idle |
 | 💎 g4 t/s | Gemma 4 tokens/sec (mlx-serve on `127.0.0.1:11235`), classic stack mode |
 | 🌩 fls t/s | Flash-Next tokens/sec (mlx-serve on `127.0.0.1:11234`), classic stack mode |
 | 🌪 q4 t/s | Qwen4-35B-A3B tokens/sec (mlx-serve on `127.0.0.1:11234`), qwen4 stack mode: the only model row |
@@ -34,12 +39,13 @@ The model rows follow MacLLM's stack mode (`~/.config/macllm-stack/mode`, set by
 | Orange | SWP |
 | Light grey | GPU (background reference) |
 | Grey | MEM delta |
-| Blue | EFF ÷ 500 |
-| Violet | TPS ÷ 150 (finished requests, both models) |
+| Blue | T/W ÷ 10 |
+| Violet | TPS ÷ 150 (finished solo requests) |
+| Dim gold (web only) | Power ÷ 100 W |
 
 ### Model t/s — how it works
 
-Both models run in their own mlx-serve (LM Studio was removed Nov 3, 2026). Every
+Each model row reads its own mlx-serve (one in qwen4 mode, two in classic). Every
 5 s the monitor reads each server's `/metrics.json`:
 
 - **decode t/s** = Δ`histograms.output_tokens.sum` / Δ`histograms.decode_time_seconds.sum`
@@ -51,13 +57,21 @@ Both models run in their own mlx-serve (LM Studio was removed Nov 3, 2026). Ever
 Row colour: bright while generating or within an hour of the last request, grey when
 the server is up but idle, dark when it is down. Each finished-request reading is also
 added to the graph's violet TPS line. Server URLs can be overridden with
-`MONITOR_G4_URL` / `MONITOR_FLS_URL`.
+`MONITOR_Q4_URL` / `MONITOR_G4_URL` / `MONITOR_FLS_URL`.
+
+**Peaks** (the number after the slash, stored in `~/.local/share/macmonitor_peaks.json`): one solo reply of at least 256
+tokens, not above 1.3x the median of the last 20 solo rates once five exist. Two or more replies landing in one 5 s poll
+are rejected. Rejections are logged as `peak guard` in `macmonitor.err`. The guard works since Dec 22, 2026; peaks
+stamped Nov 16 to Dec 22 are unverified.
 
 **Note:** the t/s values are from real inference workloads, not synthetic
-benchmarks. Typical ranges on the M5 Max / 128 GB Mac Studio (Nov 3, 2026):
+benchmarks. Typical ranges on the M5 Max / 128 GB Mac Studio:
 
+- Qwen4-35B-A3B 8-bit (Dec 22, 2026, mlx-serve 26.12.6): ~143 t/s
 - Gemma 4 26B-A4B QAT: ~78–142 t/s (78 while Flash is also busy)
 - Flash-Next (MTP on): ~63–93 t/s
+
+The Gemma and Flash figures are from classic mode, Nov 3, 2026.
 
 ---
 
@@ -91,6 +105,9 @@ cp src/mac_monitor.py ~/.local/bin/mac_monitor.py
 chmod +x ~/.local/bin/mac_monitor.py
 ```
 
+On the M5 Studio this path is a symlink into `~/ZuulRulez-monitor/src/`, so there is nothing to copy: an edit or branch
+switch in that worktree goes live at the next restart.
+
 ### 3 — Run manually (for testing)
 
 ```zsh
@@ -118,9 +135,15 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/com.user.macmonitor.plist
 ### 5 — Stop / restart
 
 ```zsh
-sudo launchctl bootout system /Library/LaunchDaemons/com.user.macmonitor.plist
+sudo launchctl bootout system/com.user.macmonitor
+while pgrep -f '[m]ac_monitor\.py' >/dev/null; do sleep 1; done
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.user.macmonitor.plist
+sleep 15
+pgrep -f '[m]ac_monitor\.py'
 ```
+
+To stop it, run only the first line. A new PID proves a restart. Do not wait on `pgrep -x mac_monitor`: the process is
+named Python, so that never matches. Edit the peaks file only while the monitor is stopped.
 
 ---
 
@@ -129,7 +152,7 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/com.user.macmonitor.plist
 | Branch | Contents |
 |--------|----------|
 | `M-ProcessorSystemMonitor` | This monitor (desktop widget + web dashboard) |
-| `MacLLM` | Local LLM stack — mlx-serve (Flash-Next, Gemma 4), Open WebUI, router, benchmarks |
+| `MacLLM` | Local LLM stack — mlx-serve (Qwen4-35B-A3B; Flash-Next and Gemma 4 in classic mode), Open WebUI, router, benchmarks |
 
 ---
 

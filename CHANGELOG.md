@@ -4,6 +4,11 @@ All notable changes to the Mac Studio System Monitor are listed here,
 newest first. Format: `YYYY-MM-DD — what changed, why, measured result`.
 
 ---
+## 2026-12-24
+- README: Qwen4 as the live model, ⚡ and T/W rows as they are now, peak rules, a restart sequence that waits for the old
+  process, and a pointer to `m5/docs/HANDOFF.md` on `MacLLM`. Why: it still described two running models, and its
+  back-to-back bootout and bootstrap can fail with error 5. Result: documentation only, no code change.
+
 ## 2026-12-22 
 - peak minimum raised from 64 to 256 tokens. 64-token benchmark replies ran at 156-189 tok/s against 144 sustained, and one set a 183 peak.
 - peak guard fixed. Median helper returned None and out_cnt was never saved, so neither check could fire. Simulated 270 and 230 tok/s readings now rejected, honest 150 accepted.
