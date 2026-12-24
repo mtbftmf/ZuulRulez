@@ -19,22 +19,23 @@ check_https() {
   return $bad
 }
 
-# The macOS firewall approves Caddy by its versioned path, so every upgrade needs a new approval.
-# Without it HTTPS works on the Studio but not from other devices. Returns 0 if a change was made.
+# The macOS firewall lists Caddy by its versioned path, so every upgrade needs a new entry.
+# Order matters: while the deleted version was still listed, --add exited 0 but listed nothing
+# (macOS 27.3, 2026-12-22). Remove dead entries first. Returns 0 if a change was made.
+fw_listed() { "$FW" --listapps | grep -F -A1 "$1 " | grep -q 'Allow incoming'; }
 allow_firewall() {
   local bin old
   "$FW" --getglobalstate | grep -q 'enabled' || { echo "Firewall is off: nothing to approve"; return 1; }
   bin=$(realpath /opt/homebrew/opt/caddy/bin/caddy) || die "caddy binary not found"
-  if "$FW" --listapps | grep -F -A1 "$bin" | grep -q 'Allow incoming'; then
-    echo "Firewall already allows $bin"; return 1
-  fi
+  if fw_listed "$bin"; then echo "Firewall already allows $bin"; return 1; fi
   echo "Approving $bin in the firewall (sudo)"
-  sudo "$FW" --add "$bin" >/dev/null && sudo "$FW" --unblockapp "$bin" >/dev/null
-  "$FW" --listapps | grep -F -A1 "$bin" | grep -q 'Allow incoming' \
-    || die "the firewall did not accept $bin: add it in System Settings > Network > Firewall > Options"
-  "$FW" --listapps | grep -oE '/opt/homebrew/Cellar/caddy/[^ ]+/bin/caddy' | while read -r old; do
-    [ "$old" = "$bin" ] || [ -e "$old" ] || sudo "$FW" --remove "$old" >/dev/null
+  for old in $("$FW" --listapps | grep -oE '/opt/homebrew/Cellar/caddy/[^ ]+/bin/caddy'); do
+    [ "$old" = "$bin" ] || [ -e "$old" ] || sudo "$FW" --remove "$old"
   done
+  sudo "$FW" --add "$bin"
+  sudo "$FW" --unblockapp "$bin"
+  sleep 3
+  fw_listed "$bin" || die "the firewall did not list $bin: add it in System Settings > Network > Firewall > Options"
   return 0
 }
 

@@ -12,6 +12,13 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   carry it. Installed copies in `/usr/local/bin` and the reassert LaunchDaemon are untouched.
 
 ## 2026-12-24
+- `caddy-upgrade.sh`: remove the deleted version's firewall entry before adding the new one. Why: 07881e6 committed the
+  earlier draft, which adds first; on macOS 27.3 `socketfilterfw --add` exits 0 but lists nothing while the old
+  versioned path is still listed, so the script stops before restarting Caddy. The Dec 22 entry describes the fixed
+  order, the file did not have it. Result: with a stand-in firewall that behaves that way, the committed version stops
+  and this one lists the new path, drops the old one and changes nothing on a second run. The same order by hand worked
+  on the Studio on Dec 22. Not yet run through a real Caddy upgrade.
+
 - FP8 trial, second attempt (`STOP_OWUI=0 flash-down.sh`, Open WebUI stayed up): the Xet transfer failed again
   at 29 of 34 files; the HTTPS retry finished in 1 min 43 s (54 GB). mlx-serve then refused the pack at load:
   `error: EmbeddedPleMissing`. That mlx-serve reported itself as 26.12.6 (MLX 0.33.0), not the 26.12.2 recorded
