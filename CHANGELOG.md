@@ -12,6 +12,10 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   carry it. Installed copies in `/usr/local/bin` and the reassert LaunchDaemon are untouched.
 
 ## 2026-12-24
+- README: `OWUI_TOKEN` now comes from an Open WebUI API key. Why: Open WebUI 0.14 keeps the browser session in a cookie
+  and removes `localStorage.token` on load (`src/lib/stores/session.ts`, v0.14.3), so the documented console command
+  copies nothing usable. A 428 on `/auths/sessions/refresh/browser` in the console is that session's normal first step.
+  Result: read from the v0.14.3 source; the scripts already accept API keys.
 - docs: new `m5/docs/HANDOFF.md`, the one place for live versions, ports, restart steps and known-wrong older claims; it
   replaces three local November handoffs. README, system profile, router policy, HTTPS, operations and `CONTEXT.md`
   updated to match. Why: mlx-serve went to 26.12.6 on Dec 22 but every doc still said 26.12.2, so another chat found out
