@@ -3,7 +3,7 @@
 **Start here.** For any person or chat working on the M5 Max LLM stack. It replaces the three local November handoffs
 (`handoff_mac_monitor_https.md`, its description file, and `handoff_code_maintenance.md`).
 
-Live state read on the Studio 2026-12-22; repo history read to 2026-12-24. This is the only doc that has to carry current
+Live state read on the Studio 2026-12-22 (macOS and memory re-read 2026-12-26); repo history read to 2026-12-26. This is the only doc that has to carry current
 version numbers. If another doc disagrees with this one, this one wins. If the Studio disagrees, the Studio wins.
 
 ## 1. Check before you trust any version here
@@ -28,7 +28,7 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 | mlx-serve | **26.12.6** (MLX 0.33.0) | Upgraded from 26.12.2 on Dec 22; `brew pin`ned. Never use 26.12.3 (wrong KV-cache values on Qwen4) |
 | Open WebUI | **0.14.3** | Upgraded from 0.14.0 on Dec 22 (security fixes) |
 | Caddy | **2.11.9** | Upgraded from 2.11.7 on Dec 22 |
-| macOS | 27.3 (26C62) | 27.3.1 was available on Dec 22. Canary first, see section 4 |
+| macOS | **27.3.1** (26C91) | Installed on the Studio by Dec 26. After reboot `iogpu.wired_limit_mb` read 114688; the `run-powermetrics` sudo check in section 4 is still to be run |
 | Auto Router | v1.6.0 | Both routes go to Qwen4 through saved valves. The code defaults still name Gemma and Flash |
 
 | Service | Listens on | Job |
@@ -43,6 +43,21 @@ Nothing should listen on `:11235`. Gemma being down is correct in qwen4 mode.
 
 The server runs with `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. `iogpu.wired_limit_mb` is 114688 on
 purpose, set at boot by `com.user.m5-wired-limit`. It is a ceiling, not reserved memory.
+
+**Memory at idle is the whole pack.** On 26.12.6 the server holds all weights resident from start: Dec 26, 3 minutes
+after a reboot, `/metrics.json` showed `weights_live_bytes` 60.1 GB, `live_kv_bytes` 0, `mlx_cache_bytes` 0,
+`hot_cache_bytes` 0.13 GB; `top` showed mlx-serve at 56G and PhysMem 60G wired, no swap, one model server, nothing
+else above 1.7 GB (Open WebUI). It is not a leak and not the macOS update. The idle figure grew in two steps:
+
+| Period | mlx-serve | Idle (`top`) | Likely cause |
+| --- | --- | --- | --- |
+| Dec 6-8 | 26.12.2 | ~40 GB | Only part of the pack resident; the rest loaded on first use |
+| Dec 10-21 | 26.12.2 | ~45 GB | The new MTP head (swapped in and restarted Dec 10) |
+| Dec 22 on | 26.12.6 | ~56 GiB (60.1 GB of weights) | The whole pack loaded up front |
+
+That leaves roughly 50 GB under the wired limit for KV (196K context, two requests) and the rest of the system. A
+second large model does not fit beside it: stop the live model first with `STOP_OWUI=0 flash-down.sh`. A PhysMem line
+printed right after `flash-down.sh` still counts the stopping server (61-66 GB wired on Dec 23-24).
 
 ## 3. Measured on 26.12.6 (Dec 22)
 
@@ -126,6 +141,7 @@ Setup, CA trust per device and the PKI controls: `m5-max-https.md`.
 | --- | --- |
 | Flash-Next and Gemma 4 are the running models | Qwen4 alone since Dec 6 |
 | mlx-serve 26.12.2 is in production | 26.12.6 since Dec 22 |
+| Qwen4 sits at ~40 GB wired idle | ~56 GiB since Dec 22 (whole pack resident on 26.12.6); ~45 GB Dec 10-21 |
 | Wait until `pgrep -x mac_monitor` is empty | It is always empty. Use `pgrep -f '[m]ac_monitor\.py'` |
 | The peak guard has been live and validated since Nov 16 | It never worked before Dec 22 |
 | 0.0408 Wh per 1K tokens (Flash) | Withdrawn, see below |
@@ -149,7 +165,8 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
 
 ## 9. Open
 
-1. macOS 27.3.1: canary, then the Studio.
+1. macOS 27.3.1 is on the Studio: run the post-update checks (`docs/m5-max-post-os-update-verification.md`, and the
+   `run-powermetrics` sudo check in section 4).
 2. Graded quality set on mlx-serve 26.12.6.
 3. Energy per 1K tokens on Qwen4, measured over a run with a known token count.
 4. Flash-Next and Gemma packs, about 115 GB, kept for `llm-stack.py classic`. Deleting them ends that fallback.

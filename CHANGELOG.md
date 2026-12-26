@@ -2,6 +2,15 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-26
+- HANDOFF.md and system profile: idle memory and macOS 27.3.1. Read on the Studio 3 minutes after a reboot on macOS
+  27.3.1 (26C91): one model server, `/metrics.json` `weights_live_bytes` 60.1 GB with KV and caches near 0, `top`
+  56G for mlx-serve, 60G wired, no swap, `iogpu.wired_limit_mb` 114688. Why: wired memory looked higher than the
+  ~40 GB in older notes and the OS update was suspected. Result: the whole pack is resident on mlx-serve 26.12.6;
+  idle grew ~40 GB (Dec 6-8) -> ~45 GB (Dec 10-21, new MTP head, both on 26.12.2) -> ~56 GiB (26.12.6, Dec 22). Not
+  a leak, not the update. The 61-66 GB "after stopping" PhysMem lines of Dec 23-24 were printed before the server
+  exited. HANDOFF section 2 now says macOS 27.3.1 (post-update checks still open, section 9).
+
 ## 2026-12-23
 - `repo`: moved `gemma/hardening/` to `hardening/` (`git mv`, history kept). Why: the scripts are shared by the Studio,
   the MBP canary and the generic Gemma builds and contain no host-specific code, so a path under `gemma/` misdescribed
