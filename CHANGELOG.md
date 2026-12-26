@@ -3,6 +3,14 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-26
+- Splash 1.9.2 focused check (`TRIAL_TESTS=only`, live 8-bit pack linked, Inco DFlash2 draft, live Qwen4 stopped
+  first): llm-bench decode 152-166 tok/s (1.9.1: 150-164; mlx-serve 26.12.6: ~143), TTFT 48 ms, prefill 9,034 tok/s
+  at 7.8K (1.9.1: 6,672; mlx-serve: ~5,900); wired 43.9 GB with the model loaded. The ~116K lookup 6 times: 5/6, one
+  thinking loop (`"staffing note: the riga office is managed by gus"` x4 to the 8192 cap); mlx-serve's last six were
+  6/6 with no loop. Why: the 1.9.2 notes claim faster Qwen4 prefill and decode (4-bit GGUF on a 36 GB M5 Max) and say
+  nothing about loops. Result: prefill now ~50% faster than mlx-serve, decode ~10% faster, and the loop is still
+  there: four Splash releases (1.7.7, 1.8.0, 1.9.1, 1.9.2) have looped on this task, mlx-serve never. Production
+  stays on mlx-serve. Splash, the draft and the link were removed afterwards.
 - First `llm-energy.py` run on the Studio (Qwen4 8-bit, mlx-serve 26.12.6, macOS 27.3.1): idle 1.3 W; decode 9,000
   tokens in 62.8 s (143.4 tok/s) at 46.2 W = 0.0895 Wh per 1K output tokens (0.087 above idle); prefill 104,199
   prompt tokens in 18.1 s (5,747 tok/s) at 76.9 W = 0.0037 Wh per 1K prompt tokens; coverage 100% in every phase.
