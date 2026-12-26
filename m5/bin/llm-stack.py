@@ -11,7 +11,8 @@ Python 3 stdlib only.
   export OWUI_TOKEN=...               # Open WebUI session token or API key (README: Open WebUI token)
   ~/bin/llm-stack.py status           # mode, agents, servers, router valves, personas
   ~/bin/llm-stack.py qwen4            # switch to Qwen4 (first run: moves the trial pack, clones personas)
-  ~/bin/llm-stack.py classic          # switch back; Flash and Gemma packs are never touched
+  ~/bin/llm-stack.py classic          # switch back; Flash and Gemma packs are never touched (deleted
+                                      # Dec 26: classic stops with the hf commands to fetch them again)
   ~/bin/llm-stack.py pack 8bit        # which Qwen4 pack qwen4 mode serves: 8bit (ddalcu, 57 GB, default) or
                                       # 4bit (unsloth, 33 GB); restarts Qwen4 if it is running. Same model ID,
                                       # so router and personas need nothing
@@ -629,8 +630,20 @@ def restore_classic_servers():
     act("flash-up.sh (Flash and Gemma)", lambda: subprocess.run([FLASH_UP], env=dict(os.environ, OWUI_LABEL="")))
 
 
+# Classic packs, deleted from the Studio on Dec 26 (HANDOFF.md section 9). classic refuses to stop Qwen4 until
+# both are back, so a switch can no longer leave the Mac with no model at all.
+CLASSIC_PACKS = [("flash-next", "ddalcu/Qwen3.8-Flash-Next-MLX-Serve-mixed-4-8bit"),
+                 ("gemma-4-26b-a4b-it-qat", "mlx-community/gemma-4-26B-A4B-it-qat-4bit")]
+
+
 def to_classic(args):
     say("→ Checks")
+    missing = [(n, r) for n, r in CLASSIC_PACKS
+               if not os.path.isfile(os.path.join(HOME, ".mlx-serve", "models", n, "config.json"))]
+    if missing:
+        die("classic mode needs its packs, and these are missing (deleted Dec 26):\n" +
+            "\n".join(f"    hf download {r} --local-dir ~/.mlx-serve/models/{n}" for n, r in missing) +
+            "\n  about 110 GB together; Qwen4 keeps running until they are back")
     o = owui_client(args)
     say("→ Stopping Qwen4, starting classic")
     restore_classic_servers()

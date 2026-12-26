@@ -3,6 +3,15 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-26
+- Graded set on mlx-serve 26.12.6 (live server, effort high, labels `live-26.12.6-*`): base 19/20, hard 30/36,
+  vision 36/39, chat 33/36, long 8/9 = 126 of 140, against 127 and 129 on 26.12.2. Why: HANDOFF open item 2. Result:
+  within noise, no quality change; misses are the known volatile tasks (CSV parser, multiplication cap hits, the
+  clock late in the chat, one long-write cap hit), no loops. HANDOFF section 3 records it; the item is closed.
+- Flash-Next and Gemma 4 packs deleted from the Studio (owner's decision after three weeks in qwen4 mode and the
+  tests since). `llm-stack.py classic` now checks both packs first (`config.json` under `~/.mlx-serve/models/`)
+  and, if either is missing, stops before touching Qwen4 and prints the `hf download` commands. Why: classic mode
+  will not come back, and the packs held ~110 GB; without the check a switch would stop Qwen4 and then fail to
+  start anything. Result: compiled; the check reads only local files. HANDOFF, README rollback row updated.
 - HANDOFF.md and system profile: idle memory and macOS 27.3.1. Read on the Studio 3 minutes after a reboot on macOS
   27.3.1 (26C91): one model server, `/metrics.json` `weights_live_bytes` 60.1 GB with KV and caches near 0, `top`
   56G for mlx-serve, 60G wired, no swap, `iogpu.wired_limit_mb` 114688. Why: wired memory looked higher than the

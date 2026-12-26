@@ -23,7 +23,7 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 
 | Component | Now | Notes |
 | --- | --- | --- |
-| Mode | `qwen4` since Dec 6 | One model. Flash-Next and Gemma 4 are stopped, their agents disabled |
+| Mode | `qwen4` since Dec 6 | One model. Flash-Next and Gemma 4 are stopped, their agents disabled, and their packs deleted Dec 26: `llm-stack.py classic` stops before touching Qwen4 and prints the `hf download` commands (~110 GB) |
 | Model | Qwen4-35B-A3B, 8-bit | ID `qwen4-35b-a3b`, pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit`; local files matched the published pack Dec 22 |
 | mlx-serve | **26.12.6** (MLX 0.33.0) | Upgraded from 26.12.2 on Dec 22; `brew pin`ned. Never use 26.12.3 (wrong KV-cache values on Qwen4) |
 | Open WebUI | **0.14.3** | Upgraded from 0.14.0 on Dec 22 (security fixes) |
@@ -71,7 +71,13 @@ printed right after `flash-down.sh` still counts the stopping server (61-66 GB w
 
 These are the first saved runs under the label `default`. The Dec 15 figure of 132.8 tok/s on 26.12.2 used the label
 `qwen4-ref` and other options, so it is not a clean before and after. Replies of 64 tokens ran at 156-189 tok/s: do not
-quote short bursts as the speed. The graded quality set has not been rerun on 26.12.6.
+quote short bursts as the speed.
+
+Graded set on the live server, Dec 26, effort high (base 1 run, other tiers 3 runs; `llm-compare.py`, labels
+`live-26.12.6-*`): base 19/20, hard 30/36, vision 36/39, 12-turn chat 33/36, ~110K long code 8/9, **126 of 140**.
+On 26.12.2 the same set scored 127 and 129. Within run-to-run noise: no quality change from the engine upgrade. The
+misses are the usual ones (CSV parser, the big multiplication's cap hits, the clock deep in the chat, one long-write
+cap hit); no thinking loops. Tiers ran faster (chat 1.9 vs 4.3 min).
 
 ## 4. Updates: check automatically, install by hand
 
@@ -141,6 +147,7 @@ Setup, CA trust per device and the PKI controls: `m5-max-https.md`.
 | --- | --- |
 | Flash-Next and Gemma 4 are the running models | Qwen4 alone since Dec 6 |
 | mlx-serve 26.12.2 is in production | 26.12.6 since Dec 22 |
+| Classic mode is a one-command fallback | Its packs were deleted Dec 26; `llm-stack.py classic` needs them downloaded again first |
 | Qwen4 sits at ~40 GB wired idle | ~56 GiB since Dec 22 (whole pack resident on 26.12.6); ~45 GB Dec 10-21 |
 | Wait until `pgrep -x mac_monitor` is empty | It is always empty. Use `pgrep -f '[m]ac_monitor\.py'` |
 | The peak guard has been live and validated since Nov 16 | It never worked before Dec 22 |
@@ -167,10 +174,8 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
 
 1. macOS 27.3.1 is on the Studio: run the post-update checks (`docs/m5-max-post-os-update-verification.md`, and the
    `run-powermetrics` sudo check in section 4).
-2. Graded quality set on mlx-serve 26.12.6.
-3. Energy per 1K tokens on Qwen4, measured over a run with a known token count.
-4. Flash-Next and Gemma packs, about 115 GB, kept for `llm-stack.py classic`. Deleting them ends that fallback.
-5. `caddy-upgrade.sh` has not been through a real Caddy upgrade.
+2. Energy per 1K tokens on Qwen4, measured over a run with a known token count.
+3. `caddy-upgrade.sh` has not been through a real Caddy upgrade.
 
 ## 10. Other docs
 
