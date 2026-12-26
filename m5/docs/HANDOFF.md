@@ -79,6 +79,19 @@ On 26.12.2 the same set scored 127 and 129. Within run-to-run noise: no quality 
 misses are the usual ones (CSV parser, the big multiplication's cap hits, the clock deep in the chat, one long-write
 cap hit); no thinking loops. Tiers ran faster (chat 1.9 vs 4.3 min).
 
+Energy, Dec 26, `llm-energy.py` (powermetrics Combined Power = CPU + GPU + ANE, sampled back to back, 100%
+coverage of every phase):
+
+| Phase | Work | Average power | Wh per 1K tokens |
+| --- | --- | --- | --- |
+| Idle, model loaded | 30 s | 1.3 W | |
+| Decode, thinking off | 9,000 output tokens in 62.8 s (143.4 tok/s) | 46.2 W | **0.090** (0.087 above idle) |
+| Prefill | 104,199 prompt tokens in 18.1 s (5,747 tok/s) | 76.9 W | **0.0037** |
+
+Generating a token costs about 24 times as much energy as reading one. A 3,000-token reply is about 0.27 Wh. The
+Flash-era estimate (58.8 W at 83.5 tok/s, about 0.196 Wh per 1K) was about twice this. These cover the chip only:
+memory, SSD, fans and power-supply losses are not included, so the wall reads more.
+
 ## 4. Updates: check automatically, install by hand
 
 Owner's rule: nothing installs itself. `llm-updates.py` only reports; `--install-weekly` runs it Mondays at 09:00 and
@@ -151,7 +164,7 @@ Setup, CA trust per device and the PKI controls: `m5-max-https.md`.
 | Qwen4 sits at ~40 GB wired idle | ~56 GiB since Dec 22 (whole pack resident on 26.12.6); ~45 GB Dec 10-21 |
 | Wait until `pgrep -x mac_monitor` is empty | It is always empty. Use `pgrep -f '[m]ac_monitor\.py'` |
 | The peak guard has been live and validated since Nov 16 | It never worked before Dec 22 |
-| 0.0408 Wh per 1K tokens (Flash) | Withdrawn, see below |
+| 0.0408 Wh per 1K tokens (Flash) | Withdrawn, see below. Qwen4 measured Dec 26: 0.090 Wh per 1K output tokens (section 3) |
 | `launchctl bootout` disables a job for good | It loads again at boot. Use `launchctl disable`, and `enable` before a later `bootstrap` |
 | Caddy's label is `homebrew.mxcl.caddy` | `sh.brew.caddy` |
 | CA private key is `key.pem` | `root.key` and `intermediate.key` |
@@ -174,8 +187,7 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
 
 1. macOS 27.3.1 is on the Studio: run the post-update checks (`docs/m5-max-post-os-update-verification.md`, and the
    `run-powermetrics` sudo check in section 4).
-2. Energy per 1K tokens on Qwen4, measured over a run with a known token count.
-3. `caddy-upgrade.sh` has not been through a real Caddy upgrade.
+2. `caddy-upgrade.sh` has not been through a real Caddy upgrade.
 
 ## 10. Other docs
 

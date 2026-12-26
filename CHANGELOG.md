@@ -3,6 +3,11 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-26
+- First `llm-energy.py` run on the Studio (Qwen4 8-bit, mlx-serve 26.12.6, macOS 27.3.1): idle 1.3 W; decode 9,000
+  tokens in 62.8 s (143.4 tok/s) at 46.2 W = 0.0895 Wh per 1K output tokens (0.087 above idle); prefill 104,199
+  prompt tokens in 18.1 s (5,747 tok/s) at 76.9 W = 0.0037 Wh per 1K prompt tokens; coverage 100% in every phase.
+  Why: HANDOFF open item 2. Result: about half the Flash-era estimate (~0.196); chip only (CPU + GPU + ANE).
+  Recorded in HANDOFF section 3; the item is closed.
 - New `llm-energy.py`: energy per 1K tokens on the live model. A sampler thread calls the System Monitor's
   `sudo -n /usr/local/bin/run-powermetrics` back to back and reads Combined Power (CPU + GPU + ANE); idle, decode
   (thinking off, tokens from usage.completion_tokens) and prefill (max_tokens 1, usage.prompt_tokens) are timed on
