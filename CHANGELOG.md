@@ -3,6 +3,13 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-26
+- New `llm-energy.py`: energy per 1K tokens on the live model. A sampler thread calls the System Monitor's
+  `sudo -n /usr/local/bin/run-powermetrics` back to back and reads Combined Power (CPU + GPU + ANE); idle, decode
+  (thinking off, tokens from usage.completion_tokens) and prefill (max_tokens 1, usage.prompt_tokens) are timed on
+  the same clock; each sample's energy is split across phase boundaries by overlap; phases are summed only after
+  the sample in flight has finished; coverage is printed. Reports Wh/1K tokens total and above idle. Why: HANDOFF
+  open item 2 (the Dec 22 0.0408 figure was withdrawn). Result: phase arithmetic and overlap split checked with a
+  stand-in powermetrics and server (100% coverage, figures match hand arithmetic); first real run follows.
 - Graded set on mlx-serve 26.12.6 (live server, effort high, labels `live-26.12.6-*`): base 19/20, hard 30/36,
   vision 36/39, chat 33/36, long 8/9 = 126 of 140, against 127 and 129 on 26.12.2. Why: HANDOFF open item 2. Result:
   within noise, no quality change; misses are the known volatile tasks (CSV parser, multiplication cap hits, the
