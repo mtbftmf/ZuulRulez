@@ -22,7 +22,7 @@ brings back Flash-Next + Gemma (the sections below Current mode) in about a minu
 | Engine | mlx-serve 26.12.6 (MLX 0.33.0) since Dec 22, 26.12.2 before; Homebrew tap `ddalcu/mlx-serve`, `brew pin`ned |
 | Server | `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve-qwen4` (template `m5/launchd/qwen4/`): `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. Flash and Gemma agents `launchctl disable`d |
 | Logs | `~/.mlx-serve/logs/mlx-serve-11234.log`, `~/Library/Logs/mlx-serve-qwen4.log` |
-| Auto Router | v1.6.0: quick route thinking off (`FAST_KWARGS {"enable_thinking": false}`), strong `high` cap 16384, deep `xhigh` cap 32768; task model `qwen4-35b-a3b` (thinking off) |
+| Auto Router | v1.7.0 (tools pass through, Function Calling Native): quick route thinking off (`FAST_KWARGS {"enable_thinking": false}`), strong `high` cap 16384, deep `xhigh` cap 32768; task model `qwen4-35b-a3b` (thinking off) |
 | Personas | Qwen4-* (8, cloned from Flash-*, effort medium -> high, IT-Deep xhigh); Flash-* and Gemma-* hidden |
 | Measured (Dec 6, effort high) | decode 135 tok/s on 512 tokens, TTFT 134 ms, prefill 5,910 tok/s @ 7.8K; wired ~40 GB idle |
 | Measured (Dec 15, `llm-bench.py` label `qwen4-ref`) | decode 132.8 tok/s, TTFT 134 ms; prefill 5,905 / 5,674 / 5,513 / 5,310 tok/s at 7.8K / 32K / 64K / 121K; decode 160 / 142 / 124 at 32K / 64K / 121K; 2 requests at once 83.8 each, 164.4 total; wired ~45 GB idle, 51.4 GB peak at 121K, no swap |
@@ -184,7 +184,7 @@ its first colon (parts in parentheses ignored); `--apply` replaces the memory wi
    There is no other engine on this Mac.
 2. M5 Max LLM effort (Dec 6): mlx-serve turns thinking off unless a request sends
    chat_template_kwargs {"enable_thinking": true, "reasoning_effort": "high"} (low, medium,
-   high or xhigh). Auto Router v1.6.0 sends quick replies with thinking off, strong ones at
+   high or xhigh). Auto Router v1.7.0 sends quick replies with thinking off, strong ones at
    high (cap 16384 tokens) and deep ones at xhigh (cap 32768). Qwen4-* personas send high
    (Qwen4-IT-Deep xhigh); titles and tags run thinking off. max_tokens is the real time limit.
 3. M5 Max measured performance (Dec 22): Qwen4-35B-A3B 8-bit on mlx-serve 26.12.6 decodes about

@@ -3,6 +3,19 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-27
+- Auto Router v1.7.0: tool calling through the router. The router forwards `tools`, `tool_choice` and
+  `parallel_tool_calls` from Open WebUI's request, streams the server's `tool_calls` deltas (and the
+  `finish_reason` that ends them) back as OpenAI chunks, and returns the whole JSON for a non-streamed reply with
+  tool calls. README (Auto Router), system profile, router policy and HANDOFF say v1.7.0. Why: on the quick route
+  Qwen4 called Open WebUI's `recall_memories`, but v1.6.0 sent no `tools` to mlx-serve and passed only text, so the
+  call arrived as raw `<tool_call><function=recall_memories>` XML and the reply ended with no answer (it worked only
+  when a regenerate answered without the tool). Result: tested against a stub server: tools and `tool_choice` are
+  forwarded with the route's kwargs; reasoning, then a tool call split over two chunks, then `finish_reason
+  tool_calls` come back as `<think>` text plus three OpenAI chunks; the follow-up with a `tool` message is forwarded
+  unchanged and answered as text; requests without tools are unchanged. Needs Function Calling Native on the Auto
+  model in Open WebUI; to be checked live after install.
+
+## 2026-12-27
 - Correction: the ~116K thinking loop is not Splash-only. Several entries (Dec 9, Dec 21 and Dec 26) said mlx-serve
   never looped on `hard-ctx-100k`. A tally of every saved run in `~/llm-compare` shows the Dec 6 mlx-serve trial of
   the same 8-bit pack (`trial-Qwen4-35B-A3B-MLX-Serve-8bit-hard`) looped once, on the same line as Splash 1.8.0

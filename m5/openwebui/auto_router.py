@@ -1,7 +1,7 @@
 """
 title: Auto Router (Gemma ⇄ Flash-Next)
 author: Pdl_Pwr
-version: 1.6.0
+version: 1.7.0
 description: One "Auto" model. Quick requests go to Gemma 4 26B-A4B, clearly complex ones to
              Qwen3.8-Flash-Next (medium effort). Both run in mlx-serve (Flash since v1.4.0,
              Gemma since v1.5.0).
@@ -16,8 +16,21 @@ description: One "Auto" model. Quick requests go to Gemma 4 26B-A4B, clearly com
              v1.5.0: Gemma moved from LM Studio to mlx-serve (FAST_URL).
              v1.6.0: one model on both routes (llm-stack.py qwen4): efforts high/off, FAST_KWARGS,
              route labels from valves.
+             v1.7.0: tool calling through the router (Open WebUI native function calling).
 requirements: httpx
 """
+
+# v1.7.0 changes (Dec 27 2026)
+# - Tools pass through. With Function Calling set to Native on the Auto model, Open WebUI puts "tools"
+#   (and maybe "tool_choice", "parallel_tool_calls") in the request; the router forwards them, so mlx-serve
+#   parses the model's tool call into OpenAI tool_calls instead of leaving Qwen's <tool_call> XML in the
+#   text. Streamed tool_calls deltas (and the finish_reason that ends them) go back to Open WebUI as
+#   OpenAI chunks, so its tool loop runs the tool and calls the router again with the result.
+#   Before v1.7.0 the router dropped "tools" and every non-text delta: the call showed up as raw XML and
+#   the turn ended with no answer.
+# - The follow-up request (last message role "tool") routes on the same last user message, so it takes
+#   the same route; assistant tool_calls and tool messages are forwarded unchanged.
+# - Non-streaming replies that contain tool_calls are returned as the server's whole JSON response.
 
 # v1.6.0 changes (Dec 6 2026)
 # - Single-model mode (m5/bin/llm-stack.py qwen4 sets these valves; classic restores them): both routes
@@ -98,6 +111,7 @@ requirements: httpx
 
 import json
 import re
+import time
 from typing import AsyncGenerator, Optional
 
 import httpx
@@ -112,6 +126,9 @@ TRIVIAL_RE = re.compile(
 CODE_INTENT_RE = re.compile(
     r"\b(debug|fix|error|traceback|stack trace|refactor|review|optimi[sz]e|implement|write|complete|"
     r"why does|doesn't work|does not work|fails?|failing|broken)\b", re.I)
+
+
+TOOL_KEYS = ("tools", "tool_choice", "parallel_tool_calls")   # forwarded as-is when Open WebUI sends them
 
 
 LEAD_BLOCK_RE = re.compile(r"^\s*(?:<attached_files>.*?</attached_files>\s*)+", re.S)
@@ -470,6 +487,9 @@ class Pipe:
         except json.JSONDecodeError:
             params = {}
         payload = {"model": model, "messages": messages, "stream": bool(body.get("stream", True)), **params}
+        for k in TOOL_KEYS:
+            if body.get(k) not in (None, [], ""):
+                payload[k] = body[k]
         if cap:
             payload["max_tokens"] = cap
         if use_strong and self._kwargs_mode():
@@ -488,14 +508,23 @@ class Pipe:
                     return f"**Router could not reach {model} at {url}:** {e}\n\n{hint}"
                 if r.status_code != 200:
                     return f"**Router error {r.status_code} from {model}:** {r.text[:400]}\n\n{hint}"
-                choice = (r.json().get("choices") or [{}])[0]
+                data = r.json()
+                choice = (data.get("choices") or [{}])[0]
                 msg = choice.get("message") or {}
+                if msg.get("tool_calls"):
+                    return data
                 think = msg.get("reasoning_content") or msg.get("reasoning")
                 note = self._cap_note(payload["max_tokens"]) \
                     if choice.get("finish_reason") == "length" and payload.get("max_tokens") else ""
                 return (f"<think>{think}</think>\n" if think else "") + (msg.get("content") or "") + note
 
         return self._stream(url, payload, model, hint)
+
+    @staticmethod
+    def _chunk(model, delta, finish=None) -> dict:
+        """An OpenAI chat.completion.chunk; Open WebUI forwards a dict yielded by a pipe as one SSE event."""
+        return {"id": "chatcmpl-router", "object": "chat.completion.chunk", "created": int(time.time()),
+                "model": model, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
 
     async def _stream(self, url, payload, model, hint="") -> AsyncGenerator:
         in_think = False
@@ -531,6 +560,13 @@ class Pipe:
                                 in_think = False
                                 yield "</think>\n"
                             yield content
+                        calls = delta.get("tool_calls")
+                        if calls or (finish == "tool_calls" and choice.get("finish_reason")):
+                            if in_think:
+                                in_think = False
+                                yield "</think>\n"
+                            yield self._chunk(model, {"tool_calls": calls} if calls else {},
+                                              choice.get("finish_reason"))
         except httpx.HTTPError as e:
             if in_think:
                 yield "</think>\n"

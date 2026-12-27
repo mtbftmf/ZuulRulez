@@ -29,7 +29,7 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 | Open WebUI | **0.14.3** | Upgraded from 0.14.0 on Dec 22 (security fixes) |
 | Caddy | **2.11.9** | Upgraded from 2.11.7 on Dec 22 |
 | macOS | **27.3.1** (26C91) | Installed on the Studio by Dec 26. After reboot `iogpu.wired_limit_mb` read 114688; the `run-powermetrics` sudo check in section 4 is still to be run |
-| Auto Router | v1.6.0 | Both routes go to Qwen4 through saved valves. The code defaults still name Gemma and Flash |
+| Auto Router | v1.7.0 | Both routes go to Qwen4 through saved valves. The code defaults still name Gemma and Flash. v1.7.0 (Dec 27) forwards tools; needs Function Calling Native on the Auto model |
 
 | Service | Listens on | Job |
 | --- | --- | --- |
