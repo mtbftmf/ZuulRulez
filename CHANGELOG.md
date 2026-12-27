@@ -2,6 +2,21 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-27
+- Correction: the ~116K thinking loop is not Splash-only. Several entries (Dec 9, Dec 21 and Dec 26) said mlx-serve
+  never looped on `hard-ctx-100k`. A tally of every saved run in `~/llm-compare` shows the Dec 6 mlx-serve trial of
+  the same 8-bit pack (`trial-Qwen4-35B-A3B-MLX-Serve-8bit-hard`) looped once, on the same line as Splash 1.8.0
+  (`"staffing note: the ghent office is managed by ada costa"` x4). Counts on that task: Splash, plain 8-bit MLX,
+  3 loops in 18 runs (1.8.0, 1.9.1, 1.9.2; 1.7.7 none in 3); mlx-serve, same files, 1 in 15; Splash, UD-Q8_K_XL GGUF,
+  0 in 6; Splash, OpenUncensored Q8_0 GGUF, 1 in 3 (x27). (The mlx-serve 4-bit flag of Dec 6 repeats a line 3
+  times, under today's threshold of 4; it was a copied-log answer, as recorded then.) Fisher exact test on 3/18 vs
+  1/15: p = 0.61, so the samples do not show that Splash loops more. Why: before reporting to Splash issue #1050,
+  whose collaborator suspects the community MLX 4-bit checkpoint's 4-bit attention, router and shared experts.
+  Result: the loop is a Qwen4 behaviour on this near-duplicate haystack that both engines show; an 8-bit-throughout
+  MLX checkpoint still loops on both, so 4-bit attention cannot be the whole cause. Production stays on mlx-serve
+  for stability, not because Splash loops; Splash 1.9.2 is faster (prefill ~9,000 vs ~5,900 tok/s, decode ~155 vs
+  ~143). The earlier entries stand as written, corrected here.
+
 ## 2026-12-26
 - Splash 1.9.2 focused check (`TRIAL_TESTS=only`, live 8-bit pack linked, Inco DFlash2 draft, live Qwen4 stopped
   first): llm-bench decode 152-166 tok/s (1.9.1: 150-164; mlx-serve 26.12.6: ~143), TTFT 48 ms, prefill 9,034 tok/s
