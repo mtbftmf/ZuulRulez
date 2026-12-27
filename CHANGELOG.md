@@ -3,6 +3,10 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-27
+- HANDOFF: the `run-powermetrics` sudo check is marked passed on macOS 27.3.1 (section 2 macOS row, open item 1).
+  Why: the handoff still said it was to be run. Result: `sudo -n -l /usr/local/bin/run-powermetrics` printed
+  `exit=0` on the Studio, and the Dec 26 `llm-energy.py` run used `sudo -n` on it successfully. Open item 1 keeps
+  only the post-update verification doc; item 2 (`caddy-upgrade.sh`) stays unverified, as no real run is recorded.
 - HANDOFF: section 2a (tools in Open WebUI: the two Auto model settings, how the v1.7.0 path works, the #2136 limit,
   personas, how to install the router) and open item 3 (upstream issues #2136 and #1801 with the `SERVE_BIN` trial
   method). Why: today's router change and its live check were only in the README and CHANGELOG. Result: the

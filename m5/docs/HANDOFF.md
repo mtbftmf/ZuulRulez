@@ -29,7 +29,7 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 | mlx-serve | **26.12.6** (MLX 0.33.0) | Upgraded from 26.12.2 on Dec 22; `brew pin`ned. Never use 26.12.3 (wrong KV-cache values on Qwen4) |
 | Open WebUI | **0.14.3** | Upgraded from 0.14.0 on Dec 22 (security fixes) |
 | Caddy | **2.11.9** | Upgraded from 2.11.7 on Dec 22 |
-| macOS | **27.3.1** (26C91) | Installed on the Studio by Dec 26. After reboot `iogpu.wired_limit_mb` read 114688; the `run-powermetrics` sudo check in section 4 is still to be run |
+| macOS | **27.3.1** (26C91) | Installed on the Studio by Dec 26. After reboot `iogpu.wired_limit_mb` read 114688. The `run-powermetrics` sudo grant works on 27.3.1: `sudo -n -l` check `exit=0`, and `llm-energy.py` ran it with `sudo -n` on Dec 26 |
 | Auto Router | v1.7.0 | Both routes go to Qwen4 through saved valves. The code defaults still name Gemma and Flash. Tools pass through since Dec 27 (section 2a) |
 
 | Service | Listens on | Job |
@@ -205,9 +205,10 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
 
 ## 9. Open
 
-1. macOS 27.3.1 is on the Studio: run the post-update checks (`docs/m5-max-post-os-update-verification.md`, and the
-   `run-powermetrics` sudo check in section 4).
-2. `caddy-upgrade.sh` has not been through a real Caddy upgrade.
+1. macOS 27.3.1 is on the Studio: run the post-update checks in `docs/m5-max-post-os-update-verification.md`. The
+   `run-powermetrics` sudo check (section 4) is done: it passed on 27.3.1.
+2. `caddy-upgrade.sh` has not been through a real Caddy upgrade: the CHANGELOG records the script and its firewall fix,
+   not a run. Treat it as unverified until one is recorded.
 3. Upstream mlx-serve issues to watch; retest when a release mentions them:
    - ddalcu/mlx-serve#2136: reply cut off at `<tool_call>` when tools are present (section 2a).
    - ddalcu/mlx-serve#1801: Qwen4 GGUFs do not load. UD-Q8_K_XL failed Dec 15 on 26.12.2 and 26.12.4, on both
