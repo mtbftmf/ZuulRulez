@@ -3,6 +3,12 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-27
+- Auto Router v1.7.0 checked live: Auto (Qwen4) on the quick route called `recall_memories` natively and answered
+  on the follow-up turn (Function Calling Native, Builtin Tools on). Replies about tool-call syntax were still cut off
+  where the model wrote `<tool_call>`; direct test on mlx-serve: with tools the reply ends there (finish stop, no
+  calls), without tools it comes back whole (the special token skipped). README (Auto Router) notes it as a known
+  limit; the duplicate Dec 27 heading from the v1.7.0 entry is merged. Why: so the truncation is not taken for a
+  router fault. Result: reported as ddalcu/mlx-serve#2136.
 - Auto Router v1.7.0: tool calling through the router. The router forwards `tools`, `tool_choice` and
   `parallel_tool_calls` from Open WebUI's request, streams the server's `tool_calls` deltas (and the
   `finish_reason` that ends them) back as OpenAI chunks, and returns the whole JSON for a non-streamed reply with
@@ -14,8 +20,6 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   tool_calls` come back as `<think>` text plus three OpenAI chunks; the follow-up with a `tool` message is forwarded
   unchanged and answered as text; requests without tools are unchanged. Needs Function Calling Native on the Auto
   model in Open WebUI; to be checked live after install.
-
-## 2026-12-27
 - Correction: the ~116K thinking loop is not Splash-only. Several entries (Dec 9, Dec 21 and Dec 26) said mlx-serve
   never looped on `hard-ctx-100k`. A tally of every saved run in `~/llm-compare` shows the Dec 6 mlx-serve trial of
   the same 8-bit pack (`trial-Qwen4-35B-A3B-MLX-Serve-8bit-hard`) looped once, on the same line as Splash 1.8.0
