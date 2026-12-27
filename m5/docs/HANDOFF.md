@@ -3,7 +3,8 @@
 **Start here.** For any person or chat working on the M5 Max LLM stack. It replaces the three local November handoffs
 (`handoff_mac_monitor_https.md`, its description file, and `handoff_code_maintenance.md`).
 
-Live state read on the Studio 2026-12-22 (macOS and memory re-read 2026-12-26); repo history read to 2026-12-26. This is the only doc that has to carry current
+Live state read on the Studio 2026-12-22 (macOS and memory re-read 2026-12-26, Auto Router and tools checked 2026-12-27);
+repo history read to 2026-12-27. This is the only doc that has to carry current
 version numbers. If another doc disagrees with this one, this one wins. If the Studio disagrees, the Studio wins.
 
 ## 1. Check before you trust any version here
@@ -29,7 +30,7 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 | Open WebUI | **0.14.3** | Upgraded from 0.14.0 on Dec 22 (security fixes) |
 | Caddy | **2.11.9** | Upgraded from 2.11.7 on Dec 22 |
 | macOS | **27.3.1** (26C91) | Installed on the Studio by Dec 26. After reboot `iogpu.wired_limit_mb` read 114688; the `run-powermetrics` sudo check in section 4 is still to be run |
-| Auto Router | v1.7.0 | Both routes go to Qwen4 through saved valves. The code defaults still name Gemma and Flash. v1.7.0 (Dec 27) forwards tools; needs Function Calling Native on the Auto model |
+| Auto Router | v1.7.0 | Both routes go to Qwen4 through saved valves. The code defaults still name Gemma and Flash. Tools pass through since Dec 27 (section 2a) |
 
 | Service | Listens on | Job |
 | --- | --- | --- |
@@ -58,6 +59,25 @@ else above 1.7 GB (Open WebUI). It is not a leak and not the macOS update. The i
 That leaves roughly 50 GB under the wired limit for KV (196K context, two requests) and the rest of the system. A
 second large model does not fit beside it: stop the live model first with `STOP_OWUI=0 flash-down.sh`. A PhysMem line
 printed right after `flash-down.sh` still counts the stopping server (61-66 GB wired on Dec 23-24).
+
+## 2a. Tools in Open WebUI (Dec 27)
+
+The Auto (Qwen4) model has **Function Calling: Native** and **Builtin Tools: on** (Admin > Settings > Models > Auto
+(Qwen4)). Open WebUI then sends `tools` to the router; v1.7.0 forwards them to mlx-serve and streams the parsed
+`tool_calls` back, Open WebUI runs the tool and calls the router again with the result. Checked live Dec 27: on the
+quick route the model called `recall_memories` and answered on the follow-up.
+
+- Before v1.7.0 the router dropped `tools`: calls showed up as raw `<tool_call><function=...>` text and the reply
+  ended there (a regenerate worked only when the model skipped the tool). If that comes back, check the two settings
+  above first, then that the installed router says `version: 1.7.0` (Admin > Functions).
+- Known limit, mlx-serve 26.12.6 (ddalcu/mlx-serve#2136): with tools in the request, a reply that mentions the
+  `<tool_call>` tag without making a call is cut off there. It only hits answers about tool-call syntax. Test:
+  ask for the sentence "The raw <tool_call> tag used to leak into the text, but now it does not." with and without
+  `tools` against `:11234`; with tools it stops after "The raw".
+- Personas (Qwen4-*) talk to mlx-serve directly, not through the router. Their tool settings are their own; the Flash
+  personas had Builtin Tools off (`owui-sync-flash.sh`).
+- Changing the router: paste `m5/openwebui/auto_router.py` into Admin > Functions > Auto Router (valves are kept), or
+  let `llm-stack.py qwen4` push it when the repo version is newer.
 
 ## 3. Measured on 26.12.6 (Dec 22)
 
@@ -188,6 +208,13 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
 1. macOS 27.3.1 is on the Studio: run the post-update checks (`docs/m5-max-post-os-update-verification.md`, and the
    `run-powermetrics` sudo check in section 4).
 2. `caddy-upgrade.sh` has not been through a real Caddy upgrade.
+3. Upstream mlx-serve issues to watch; retest when a release mentions them:
+   - ddalcu/mlx-serve#2136: reply cut off at `<tool_call>` when tools are present (section 2a).
+   - ddalcu/mlx-serve#1801: Qwen4 GGUFs do not load. UD-Q8_K_XL failed Dec 15 on 26.12.2 and 26.12.4, on both
+     the llama.cpp path (`unknown pre-tokenizer type: 'qwen4'`) and `--mlx-gguf` (missing `k_proj.scales`); not
+     yet tried on 26.12.6. A release binary can be tried without touching production: unpack
+     `mlx-serve-bin-macos-arm64.tar.gz` into `~/llm-trial` and pass `SERVE_BIN` (plus `TRIAL_MLX_GGUF=1` for the MLX
+     path) to `model-trial.sh`.
 
 ## 10. Other docs
 

@@ -3,6 +3,10 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-27
+- HANDOFF: section 2a (tools in Open WebUI: the two Auto model settings, how the v1.7.0 path works, the #2136 limit,
+  personas, how to install the router) and open item 3 (upstream issues #2136 and #1801 with the `SERVE_BIN` trial
+  method). Why: today's router change and its live check were only in the README and CHANGELOG. Result: the
+  handoff covers the Dec 27 state.
 - Correction to the entry below and the README note: the `<tool_call>` truncation was seen on mlx-serve 26.12.6 (live
   since Dec 22), not 26.12.2. Why: the version was taken from an outdated handoff. Result: README fixed; the issue
   (ddalcu/mlx-serve#2136) gets a correction comment.
