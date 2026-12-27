@@ -3,6 +3,9 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-27
+- Correction to the entry below and the README note: the `<tool_call>` truncation was seen on mlx-serve 26.12.6 (live
+  since Dec 22), not 26.12.2. Why: the version was taken from an outdated handoff. Result: README fixed; the issue
+  (ddalcu/mlx-serve#2136) gets a correction comment.
 - Auto Router v1.7.0 checked live: Auto (Qwen4) on the quick route called `recall_memories` natively and answered
   on the follow-up turn (Function Calling Native, Builtin Tools on). Replies about tool-call syntax were still cut off
   where the model wrote `<tool_call>`; direct test on mlx-serve: with tools the reply ends there (finish stop, no
