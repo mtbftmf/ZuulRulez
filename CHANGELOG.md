@@ -3,6 +3,9 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2026-12-28
+- HANDOFF.md section 3a: Splash results, the corrected ~116K loop tally (Splash 3/18, mlx-serve 1/15, p = 0.61),
+  the Dec 28 sampling table, and the candidates tried and not adopted. Why: the handoff had no record of the engine
+  comparison, and older notes still said the loop was Splash-only. Result: one section a new chat can rely on.
 - Auto Router quick route (thinking off) now samples with Qwen4's non-thinking settings: `FAST_PARAMS` temperature
   0.7, top_p 0.8, top_k 20, min_p 0 (was the thinking-mode 1.0 / 0.95 carried over on Dec 6). New `llm-stack.py
   valves` pushes the valves for the current mode without switching anything else. Live server, `--effort off`, 3

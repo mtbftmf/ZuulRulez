@@ -3,7 +3,7 @@
 **Start here.** For any person or chat working on the M5 Max LLM stack. It replaces the three local November handoffs
 (`handoff_mac_monitor_https.md`, its description file, and `handoff_code_maintenance.md`).
 
-Live state read on the Studio 2026-12-22 (macOS and memory re-read 2026-12-26, Auto Router and tools checked 2026-12-27);
+Live state read on the Studio 2026-12-22 (macOS and memory re-read 2026-12-26, Auto Router and tools checked 2026-12-27, quick-route sampling 2026-12-28);
 repo history read to 2026-12-27. This is the only doc that has to carry current
 version numbers. If another doc disagrees with this one, this one wins. If the Studio disagrees, the Studio wins.
 
@@ -112,6 +112,47 @@ Generating a token costs about 24 times as much energy as reading one. A 3,000-t
 Flash-era estimate (58.8 W at 83.5 tok/s, about 0.196 Wh per 1K) was about twice this. These cover the chip only:
 memory, SSD, fans and power-supply losses are not included, so the wall reads more.
 
+## 3a. Other engines, the long-context loop, sampling (Dec 21-28)
+
+**Splash** (incoai) was tried with the live 8-bit pack linked in, not copied (`model-trial.sh`, `ENGINE=splash`,
+`TRIAL_TESTS=only` for a 5-minute check). Latest, 1.9.2 on Dec 26: decode 152-166 tok/s, prefill 9,034 tok/s at
+7.8K, TTFT 48 ms, against mlx-serve 26.12.6's ~143, ~5,900 and 116 ms. It is faster, mostly at reading prompts.
+Splash is uninstalled; a trial reinstalls it.
+
+**The ~116K thinking loop.** On `hard-ctx-100k` (a two-hop lookup in a ~116K-token log of near-identical lines) the
+model sometimes repeats one line of the log in its thinking until the 8,192-token cap. A tally of every saved run in
+`~/llm-compare` (Dec 27):
+
+| Engine and weights | Runs | Loops |
+| --- | --- | --- |
+| Splash 1.7.7-1.9.2, the 8-bit MLX pack | 18 | 3 |
+| mlx-serve, the same files | 15 | 1 |
+| Splash, unsloth UD-Q8_K_XL GGUF | 6 | 0 |
+| Splash, OpenUncensored Q8_0 GGUF | 3 | 1 |
+
+The mlx-serve loop (Dec 6) repeated the same line as Splash 1.8.0's. 3/18 against 1/15 is not a significant
+difference (Fisher p = 0.61): the loop is a Qwen4 behaviour that both engines show. Notes before Dec 27 said it was
+Splash-only; that was wrong. The pack is 8-bit throughout, so 4-bit attention (the theory in Splash issue #1050) is
+not the whole cause. Production stays on mlx-serve for stability and because it is set up, not because of the loop.
+Retest Splash with `TRIAL_TESTS=only` when a release mentions long-context repetition.
+
+**Sampling with thinking off** (the quick route), Dec 28, live server, 3 runs:
+
+| Settings | Base | Vision | Base time | Vision time |
+| --- | --- | --- | --- | --- |
+| temperature 1.0, top_p 0.95, top_k 20 (Dec 6-28) | 57/60 | 36/39 | 2.1 min | 2.1 min |
+| Qwen's non-thinking: 0.7, 0.8, 20, presence_penalty 1.5 | 60/60 | 36/39 | 2.8 min | 3.3 min |
+| the same without presence_penalty (**now live**) | 60/60 | 36/39 | 1.8 min | 2.2 min |
+
+The penalty made tasks 30-50% slower on mlx-serve 26.12.6 for no score difference, so it is left out. The thinking
+routes keep temperature 1.0, top_p 0.95, top_k 20. Vision with thinking off now scores 36/39 (30/39 on Dec 6).
+
+**Other candidates looked at and not adopted** (details in CHANGELOG): Qwen4 official FP8 as MLX mxfp8 (mlx-serve
+refuses it, `EmbeddedPleMissing`), Qwen4 GGUFs on mlx-serve's llama.cpp (26.12.2 refused the `qwen4` tokenizer;
+not retried on 26.12.6), the Splash loop adapter (27-42% slower), Muse Glimmer 1.5 30B (dense, slow), Mistral 5 Nano
+(text-only builds or new engines). A thinking budget on image turns (`reasoning_budget_tokens`, honoured per
+request) turned long-chat stalls into wrong answers (Dec 20), so it is not used.
+
 ## 4. Updates: check automatically, install by hand
 
 Owner's rule: nothing installs itself. `llm-updates.py` only reports; `--install-weekly` runs it Mondays at 09:00 and
@@ -179,6 +220,8 @@ Setup, CA trust per device and the PKI controls: `m5-max-https.md`.
 | Old claim | Correct |
 | --- | --- |
 | Flash-Next and Gemma 4 are the running models | Qwen4 alone since Dec 6 |
+| The ~116K thinking loop happens only on Splash | Also on mlx-serve (1 in 15 vs Splash 3 in 18, not significant); section 3a |
+| The quick route samples at temperature 1.0 | 0.7, top_p 0.8 since Dec 28 |
 | mlx-serve 26.12.2 is in production | 26.12.6 since Dec 22 |
 | Classic mode is a one-command fallback | Its packs were deleted Dec 26; `llm-stack.py classic` needs them downloaded again first |
 | Qwen4 sits at ~40 GB wired idle | ~56 GiB since Dec 22 (whole pack resident on 26.12.6); ~45 GB Dec 10-21 |
