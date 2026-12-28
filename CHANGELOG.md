@@ -2,6 +2,16 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-28
+- Auto Router quick route (thinking off) now samples with Qwen4's non-thinking settings: `FAST_PARAMS` temperature
+  0.7, top_p 0.8, top_k 20, min_p 0 (was the thinking-mode 1.0 / 0.95 carried over on Dec 6). New `llm-stack.py
+  valves` pushes the valves for the current mode without switching anything else. Live server, `--effort off`, 3
+  runs: base 57/60 at temperature 1.0, 60/60 with Qwen's settings plus presence_penalty 1.5, 60/60 without the
+  penalty; vision 36/39 in all three. With the penalty, tasks ran 30-50% slower (base 2.8 vs 2.1 min, vision 3.3 vs
+  2.1); without it base took 1.8 min and vision 2.2. Why: Unsloth's Dec 28 Qwen4 card repeats Qwen's sampling
+  advice for non-thinking mode, and the router still sent the thinking-mode values. Result: adopted without the
+  penalty. Vision with thinking off now scores 36/39 (30/39 on Dec 6 with the old MTP head and mlx-serve 26.12.2).
+
 ## 2026-12-27
 - HANDOFF: the `run-powermetrics` sudo check is marked passed on macOS 27.3.1 (section 2 macOS row, open item 1).
   Why: the handoff still said it was to be run. Result: `sudo -n -l /usr/local/bin/run-powermetrics` printed

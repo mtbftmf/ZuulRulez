@@ -155,7 +155,7 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 | | classic | qwen4 |
 | --- | --- | --- |
 | Servers | Flash `:11234` + Gemma `:11235` | Qwen4 `:11234` (`com.$USER.mlx-serve-qwen4`, `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`, template `m5/launchd/qwen4/`) |
-| Auto quick route | Gemma, thinking off | Qwen4, thinking off (`FAST_KWARGS {"enable_thinking": false}`) |
+| Auto quick route | Gemma, thinking off | Qwen4, thinking off (`FAST_KWARGS {"enable_thinking": false}`), Qwen's non-thinking sampling: temperature 0.7, top_p 0.8, top_k 20 (Dec 28) |
 | Auto strong / deep | Flash medium, cap 8192 / xhigh, 24576 | Qwen4 high, cap 16384 / xhigh, 32768 |
 | Task model (titles, tags) | Gemma | Qwen4 (thinking off: Open WebUI sends no kwargs) |
 | Personas shown | Flash-*, Gemma-* | Qwen4-* (cloned from Flash-*, effort medium -> high, IT-Deep stays xhigh) |

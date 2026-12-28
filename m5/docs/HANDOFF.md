@@ -30,7 +30,7 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 | Open WebUI | **0.14.3** | Upgraded from 0.14.0 on Dec 22 (security fixes) |
 | Caddy | **2.11.9** | Upgraded from 2.11.7 on Dec 22 |
 | macOS | **27.3.1** (26C91) | Installed on the Studio by Dec 26. After reboot `iogpu.wired_limit_mb` read 114688. The `run-powermetrics` sudo grant works on 27.3.1: `sudo -n -l` check `exit=0`, and `llm-energy.py` ran it with `sudo -n` on Dec 26 |
-| Auto Router | v1.7.0 | Both routes go to Qwen4 through saved valves. The code defaults still name Gemma and Flash. Tools pass through since Dec 27 (section 2a) |
+| Auto Router | v1.7.0 | Both routes go to Qwen4 through saved valves. The code defaults still name Gemma and Flash. Tools pass through since Dec 27 (section 2a). Quick route (thinking off) samples at temperature 0.7, top_p 0.8, top_k 20 since Dec 28 (`llm-stack.py valves`); no presence_penalty, which cost 30-50% speed |
 
 | Service | Listens on | Job |
 | --- | --- | --- |

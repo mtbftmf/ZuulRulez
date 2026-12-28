@@ -16,6 +16,8 @@ Python 3 stdlib only.
   ~/bin/llm-stack.py pack 8bit        # which Qwen4 pack qwen4 mode serves: 8bit (ddalcu, 57 GB, default) or
                                       # 4bit (unsloth, 33 GB); restarts Qwen4 if it is running. Same model ID,
                                       # so router and personas need nothing
+  ~/bin/llm-stack.py valves           # push this file's Auto Router valves for the current mode (after a
+                                      # change to QWEN_VALVES), without switching anything else
   ~/bin/llm-stack.py connections      # Open WebUI model connection to Gemma's :11235: disabled in qwen4 mode,
                                       # enabled in classic (switches do this too); lists every model connection
                                       # and tool server (Integrations -> Machines, read from
@@ -91,7 +93,10 @@ QWEN_VALVES = {
     "FAST_MODEL": QWEN_ID, "STRONG_MODEL": QWEN_ID,
     "FAST_KWARGS": '{"enable_thinking": false}', "FAST_LABEL": "Qwen4 quick", "STRONG_LABEL": "Qwen4",
     "STRONG_THINKING": True, "STRONG_EFFORT": "high", "DEEP_EFFORT": "xhigh",
-    "FAST_PARAMS": '{"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0}',
+    # quick route = thinking off: Qwen's non-thinking sampling (temperature 0.7, top_p 0.8, top_k 20) minus its
+    # presence_penalty 1.5, which made thinking-off tasks 30-50% slower on mlx-serve 26.12.6 for no score
+    # difference (Dec 28: base 60/60 and vision 36/39 with and without it; 57/60 at temperature 1.0)
+    "FAST_PARAMS": '{"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0}',
     "STRONG_MAX_TOKENS": 16384, "DEEP_MAX_TOKENS": 32768, "FAST_CTX": 0,
 }
 DRY = False
@@ -712,6 +717,15 @@ def status(args):
     o.report_connections()
 
 
+def sync_valves(args):
+    o = owui_client(args)
+    if not o:
+        die("valves needs Open WebUI (drop --no-owui)")
+    mode = read_mode()
+    say(f"→ Auto Router valves for {mode} mode")
+    o.set_valves(mode)
+
+
 def sync_connections(args):
     o = owui_client(args)
     if not o:
@@ -726,7 +740,7 @@ def sync_connections(args):
 def main():
     global DRY
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["status", "qwen4", "classic", "pack", "connections"])
+    ap.add_argument("mode", choices=["status", "qwen4", "classic", "pack", "connections", "valves"])
     ap.add_argument("pack", nargs="?", default="", help="for 'pack': 8bit or 4bit")
     ap.add_argument("--dry-run", action="store_true", help="print what would change; change nothing")
     ap.add_argument("--no-owui", action="store_true", help="switch the servers only; leave Open WebUI as it is")
@@ -735,7 +749,7 @@ def main():
     if a.mode == "pack" and not a.pack:
         die("usage: llm-stack.py pack 8bit|4bit")
     {"status": status, "qwen4": to_qwen4, "classic": to_classic, "pack": set_pack,
-     "connections": sync_connections}[a.mode](a)
+     "connections": sync_connections, "valves": sync_valves}[a.mode](a)
 
 
 if __name__ == "__main__":
