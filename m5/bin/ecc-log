@@ -1,0 +1,4 @@
+#!/bin/zsh
+boot=$(sysctl -n kern.boottime | awk '{print $4}' | tr -d ',')
+printf '%s %s %s %s\n' "$(date +%s)" "$boot" "$(sysctl -n vm.vm_ecc_corrected_count)" "$(sysctl -n vm.vm_ecc_uncorrected_count)" >> ~/ecc.log
+~/bin/ecc-rate

@@ -2,6 +2,16 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2026-12-29
+- New `m5/bin/ecc-rate` and `m5/bin/ecc-log`: per-boot ECC reporting from `vm.vm_ecc_corrected_count` and
+  `vm.vm_ecc_uncorrected_count`, logging epoch, boot epoch, corrected and uncorrected to `~/ecc.log`. `ecc-rate`
+  prints a boot-to-boot table plus a since-boot footer and flags any nonzero uncorrected count. Why: a raw
+  `sysctl` read gave no context, and a rate computed across a reboot printed a negative rate and a bogus 3.1/hr
+  window once a reset landed above the stale pre-reboot value. Result: the Dec 8 boot reads 218.0/hr over 49.6 h
+  and the Dec 26 boot 104.6/hr over 68.4 h, both with 0 uncorrected; rates track DRAM traffic (0/hr idle, ~372/hr
+  under sustained inference), so the box is healthy. The counters proved boot-bounded, not lifetime, across three
+  boots (Dec 15, Dec 26). `~/ecc.log` and the baseline LaunchAgent are deliberately not committed: the log is
+  machine data and the plist hard-codes `/Users/ewagner`.
 ## 2026-12-28
 - HANDOFF.md section 3a: Splash results, the corrected ~116K loop tally (Splash 3/18, mlx-serve 1/15, p = 0.61),
   the Dec 28 sampling table, and the candidates tried and not adopted. Why: the handoff had no record of the engine

@@ -1,0 +1,32 @@
+#!/bin/zsh
+boot=$(sysctl -n kern.boottime | awk '{print $4}' | tr -d ',')
+cnt=$(sysctl -n vm.vm_ecc_corrected_count)
+unc=$(sysctl -n vm.vm_ecc_uncorrected_count)
+now=$(date +%s)
+[ -r ~/ecc.log ] || { print -u2 "no ~/ecc.log"; exit 1; }
+
+printf "%-17s %-22s %10s %8s %7s\n" "BOOT" "SAMPLED" "CORRECTED" "RATE/HR" "UNCORR"
+
+awk '
+NF==4 {
+  b=$2
+  if (!(b in seen)) { seen[b]=1; order[++nb]=b; f[b]=$1; c0[b]=$3 }
+  l[b]=$1; c1[b]=$3; u[b]=$4; n[b]++
+}
+END {
+  for (i=1;i<=nb;i++) {
+    b=order[i]
+    h=(l[b]-f[b])/3600
+    if (n[b]>=2 && h>0) printf "%s\t%.1f h\t%d\t%.1f\t%s\n", b, h, c1[b]-c0[b], (c1[b]-c0[b])/h, u[b]
+    else printf "%s\t%s\t-\t-\t%s\n", b, "unmeasured (1 sample)", u[b]
+  }
+}' ~/ecc.log | while IFS=$'\t' read -r b w cs rs u; do
+  printf "%-17s %-22s %10s %8s %7s\n" "$(date -r "$b" '+%Y-%m-%d %H:%M')" "$w" "$cs" "$rs" "$u"
+done
+
+up=$(awk -v b="$boot" -v n="$now" 'BEGIN{printf "%.1f",(n-b)/3600}')
+rt=$(awk -v c="$cnt" -v h="$up" 'BEGIN{print (h>0)?sprintf("%.1f",c/h):"0.0"}')
+printf "\ncurrent boot %s: uptime %s h, corrected %s, since-boot %s/hr, uncorrected %s\n" \
+  "$(date -r "$boot" '+%Y-%m-%d %H:%M')" "$up" "$cnt" "$rt" "$unc"
+[ "$unc" -gt 0 ] && print -u2 "ALERT: uncorrected errors present"
+exit 0
