@@ -30,6 +30,7 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 | Open WebUI | **0.14.3** | Upgraded from 0.14.0 on Dec 22 (security fixes) |
 | Caddy | **2.11.9** | Upgraded from 2.11.7 on Dec 22 |
 | macOS | **27.3.1** (26C91) | Installed on the Studio by Dec 26. After reboot `iogpu.wired_limit_mb` read 114688. The `run-powermetrics` sudo grant works on 27.3.1: `sudo -n -l` check `exit=0`, and `llm-energy.py` ran it with `sudo -n` on Dec 26 |
+| Task model | `qwen4-tasks` (Jan 1) | Workspace model on Qwen4: thinking off, max_tokens 2048, hidden. Needed because requests without a thinking setting now think; before, a search-query check could think for minutes and hold up the reply |
 | Auto Router | v1.7.0 | Both routes go to Qwen4 through saved valves. The code defaults still name Gemma and Flash. Tools pass through since Dec 27 (section 2a). Quick route (thinking off) samples at temperature 0.7, top_p 0.8, top_k 20 since Dec 28 (`llm-stack.py valves`); no presence_penalty, which cost 30-50% speed |
 
 | Service | Listens on | Job |
@@ -220,6 +221,7 @@ Setup, CA trust per device and the PKI controls: `m5-max-https.md`.
 | Old claim | Correct |
 | --- | --- |
 | Flash-Next and Gemma 4 are the running models | Qwen4 alone since Dec 6 |
+| mlx-serve thinks only when a request asks | Since 26.12.6 a request without a thinking setting thinks (Qwen4 default high). Open WebUI's tasks therefore use `qwen4-tasks` (thinking off, 2048 cap) since Jan 1 |
 | The ~116K thinking loop happens only on Splash | Also on mlx-serve (1 in 15 vs Splash 3 in 18, not significant); section 3a |
 | The quick route samples at temperature 1.0 | 0.7, top_p 0.8 since Dec 28 |
 | mlx-serve 26.12.2 is in production | 26.12.6 since Dec 22 |

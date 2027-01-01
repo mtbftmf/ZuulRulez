@@ -182,11 +182,13 @@ its first colon (parts in parentheses ignored); `--apply` replaces the memory wi
    llm-stack.py status shows the mode, llm-stack.py classic brings them back (Flash :11234,
    Gemma :11235), llm-stack.py qwen4 returns. flash-up.sh starts whatever the mode says.
    There is no other engine on this Mac.
-2. M5 Max LLM effort (Dec 6): mlx-serve turns thinking off unless a request sends
-   chat_template_kwargs {"enable_thinking": true, "reasoning_effort": "high"} (low, medium,
-   high or xhigh). Auto Router v1.7.0 sends quick replies with thinking off, strong ones at
-   high (cap 16384 tokens) and deep ones at xhigh (cap 32768). Qwen4-* personas send high
-   (Qwen4-IT-Deep xhigh); titles and tags run thinking off. max_tokens is the real time limit.
+2. M5 Max LLM effort (Jan 1): on mlx-serve 26.12.6 a request with no thinking setting thinks
+   (Qwen4's default, reasoning_effort high), so every caller sets it: chat_template_kwargs
+   {"enable_thinking": false} or {"enable_thinking": true, "reasoning_effort": "high"}
+   (low, high or xhigh; Qwen4 has no medium). Auto Router v1.7.0 sends quick replies with
+   thinking off, strong ones at high (cap 16384 tokens) and deep ones at xhigh (cap 32768).
+   Qwen4-* personas send high (Qwen4-IT-Deep xhigh). Titles, tags and query checks use the
+   task model qwen4-tasks: thinking off, 2048-token cap. max_tokens is the real time limit.
 3. M5 Max measured performance (Dec 22): Qwen4-35B-A3B 8-bit on mlx-serve 26.12.6 decodes about
    143 tok/s, 5,900 tok/s prefill at 7.8K, about 120 ms TTFT; wired ~40 GB idle, no swap. Graded
    127 and 129 of 140 items in two runs on 26.12.2 (4-bit pack 120). Weak spots: an exact lookup among near-identical lines

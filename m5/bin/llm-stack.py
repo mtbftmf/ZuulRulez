@@ -16,8 +16,8 @@ Python 3 stdlib only.
   ~/bin/llm-stack.py pack 8bit        # which Qwen4 pack qwen4 mode serves: 8bit (ddalcu, 57 GB, default) or
                                       # 4bit (unsloth, 33 GB); restarts Qwen4 if it is running. Same model ID,
                                       # so router and personas need nothing
-  ~/bin/llm-stack.py valves           # push this file's Auto Router valves for the current mode (after a
-                                      # change to QWEN_VALVES), without switching anything else
+  ~/bin/llm-stack.py valves           # push this file's Auto Router valves and task model for the current
+                                      # mode (qwen4: task model qwen4-tasks, thinking off), switching nothing else
   ~/bin/llm-stack.py connections      # Open WebUI model connection to Gemma's :11235: disabled in qwen4 mode,
                                       # enabled in classic (switches do this too); lists every model connection
                                       # and tool server (Integrations -> Machines, read from
@@ -58,6 +58,16 @@ HF = os.environ.get("HF_BIN") or shutil.which("hf") or shutil.which("huggingface
 
 FLASH, GEMMA, QWEN = f"com.{USER}.mlx-serve", f"com.{USER}.mlx-serve-gemma", f"com.{USER}.mlx-serve-qwen4"
 FLASH_ID, GEMMA_ID, QWEN_ID = "flash-next", "gemma-4-26b-a4b-it-qat", "qwen4-35b-a3b"
+# Open WebUI's background tasks (titles, tags, follow-ups, search and retrieval query checks) send no thinking
+# setting. Since mlx-serve 26.12.6 a request without one thinks (Qwen4's template default, reasoning_effort high),
+# with max_tokens "auto" (~190K): a search-query check thought until Open WebUI hung up and the reply never
+# started (Jan 1). The task model is a workspace model on Qwen4 with thinking off and a cap.
+TASK_ID = "qwen4-tasks"
+TASK_MODEL = {"id": TASK_ID, "name": "Qwen4 tasks (no thinking)", "base_model_id": QWEN_ID, "is_active": True,
+              "meta": {"description": "Task model for titles, tags, follow-ups and query checks: thinking off, "
+                                      "2048-token cap. Set by llm-stack.py; not for chatting.", "hidden": True},
+              "params": {"max_tokens": 2048, "temperature": 0.7, "top_p": 0.8, "top_k": 20,
+                         "custom_params": {"chat_template_kwargs": '{"enable_thinking": false}'}}}
 # Qwen4 packs (Dec 6, same evals): 8bit beat 4bit on base 20/20 vs 19/20, hard 33/36 vs 31/36, 12-turn chat
 # 31/36 vs 27/36 and 110K code 8/9 vs 7/9, and decoded faster (135 vs 115 tok/s); ~11 GB more wired.
 PACKS = {"8bit": ("ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit", "Qwen4-35B-A3B-MLX-Serve-8bit"),
@@ -498,11 +508,12 @@ class OWUI:
         keys = ("TASK_MODEL", "TASK_MODEL_EXTERNAL")
         bak = os.path.join(STATE, "task-model-classic.json")
         if mode == "qwen4":
-            if any(cfg.get(k) and cfg.get(k) != QWEN_ID for k in keys) or not os.path.isfile(bak):
+            self.ensure_task_model()
+            if any(cfg.get(k) and cfg.get(k) not in (QWEN_ID, TASK_ID) for k in keys) or not os.path.isfile(bak):
                 if not DRY:
                     os.makedirs(STATE, exist_ok=True)
                     json.dump({k: cfg.get(k) for k in keys}, open(bak, "w"))
-            new = dict(cfg, **{k: QWEN_ID for k in keys})
+            new = dict(cfg, **{k: TASK_ID for k in keys})
         else:
             if not os.path.isfile(bak):
                 say("  task model: nothing saved to restore")
@@ -513,6 +524,20 @@ class OWUI:
             return
         self.api("POST", "/api/v1/tasks/config/update", new, write=True)
         say(f"  task model: {cfg.get('TASK_MODEL_EXTERNAL')!r} -> {new.get('TASK_MODEL_EXTERNAL')!r}")
+
+    def ensure_task_model(self):
+        cur = next((m for m in self.models() if m.get("id") == TASK_ID), None)
+        if cur is None:
+            self.api("POST", "/api/v1/models/create", TASK_MODEL, write=True)
+            say(f"  task model created: {TASK_MODEL['name']} ({TASK_ID}), thinking off, max_tokens 2048")
+            return
+        want = {k: TASK_MODEL[k] for k in ("base_model_id", "params")}
+        if all(cur.get(k) == v for k, v in want.items()) and cur.get("is_active", True):
+            return
+        body = {k: v for k, v in cur.items() if k not in ("created_at", "updated_at", "user", "user_id")}
+        body.update(want, is_active=True)
+        self.api("POST", f"/api/v1/models/model/update?id={TASK_ID}", body, write=True)
+        say(f"  task model {TASK_ID}: params reset to thinking off, max_tokens 2048")
 
     # personas
     @staticmethod
@@ -722,8 +747,9 @@ def sync_valves(args):
     if not o:
         die("valves needs Open WebUI (drop --no-owui)")
     mode = read_mode()
-    say(f"→ Auto Router valves for {mode} mode")
+    say(f"→ Auto Router valves and task model for {mode} mode")
     o.set_valves(mode)
+    o.set_task_model(mode)
 
 
 def sync_connections(args):

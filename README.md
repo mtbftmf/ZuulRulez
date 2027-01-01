@@ -237,7 +237,7 @@ Model weights, `~/open-webui-data`, Open WebUI exports or backups (they contain 
 - HTTPS: `ERR_SSL_PROTOCOL_ERROR` means HTTPS went to a plain HTTP port (8080 / 9090); use 8443 / 9443. A `.local` name that fails while the IP works means the client is on the other subnet (see `m5/docs/m5-max-https.md`).
 
 - zsh: `#` is not a comment in pasted commands, `<placeholder>` text is read as a redirect, and `echo` turns `\n` inside JSON into real newlines; read JSON files with `jq` directly.
-- mlx-serve turns thinking off unless the request sends `chat_template_kwargs` `{"enable_thinking": true}`. New Flash personas need the custom parameter (copy with `owui-sync-flash.sh`).
+- Thinking default: mlx-serve up to 26.12.2 thought only when a request sent `chat_template_kwargs` `{"enable_thinking": true}`; on 26.12.6 with Qwen4 a request without a setting thinks (the template's default, high effort). Every caller should say which it wants: the router and personas do, and Open WebUI's tasks use the `qwen4-tasks` model (thinking off, 2048-token cap; `llm-stack.py valves`).
 - mlx-serve binds to `0.0.0.0` (the whole LAN) by default; both LaunchAgents pass `--host 127.0.0.1`. Check with `lsof -nP -iTCP:11234-11235 -sTCP:LISTEN`.
 - Hugging Face cache: model files live in the shared `~/.cache/huggingface/hub/blobs/`, and each `models--*` folder only links into it. Deleting a model's folder frees nothing; run `hf-cache-orphans.py` afterwards (Nov 3: 73.7 GB left behind by the iQ pack).
 - mlx-serve is pinned (`brew pin mlx-serve`). Upgrade on purpose: unpin, upgrade, `llm-bench.py --label mlx-prod` (flags drops over 7%), pin again.

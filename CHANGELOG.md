@@ -12,6 +12,22 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   under sustained inference), so the box is healthy. The counters proved boot-bounded, not lifetime, across three
   boots (Dec 15, Dec 26). `~/ecc.log` and the baseline LaunchAgent are deliberately not committed: the log is
   machine data and the plist hard-codes `/Users/ewagner`.
+## 2027-01-01
+- Replies sometimes never started until Regenerate. Cause: on mlx-serve 26.12.6 a request without a thinking setting
+  thinks (Qwen4's template default, reasoning_effort high); checked with a bare request ("Reply with one word"):
+  289 characters of reasoning. Open WebUI's background tasks send none, and its task model was plain
+  `qwen4-35b-a3b`, so titles, tags and the search/retrieval query check thought, with max_tokens "auto" (~190K). The
+  mlx-serve log showed the query check ("Analyze the chat history to determine the necessity of generating
+  search...", stream=false, thinking=true) still thinking when Open WebUI hung up (`[cancel] client disconnected while
+  decoding (non-stream)`); the reply waits for that check. mlx-serve has no option for the default (only
+  `--thinking-temp` and the server-wide `--reasoning-budget`). Changes: `llm-stack.py` creates a hidden workspace
+  model `qwen4-tasks` on Qwen4 (thinking off via custom_params chat_template_kwargs, max_tokens 2048, temperature
+  0.7, top_p 0.8, top_k 20) and makes it the task model in qwen4 mode; `valves` now also syncs the task model.
+  System profile memory 2, HANDOFF and README no longer say mlx-serve thinks only when asked. Why: a background
+  task must not hold up a reply. Result: compiled; confirmation is the next task request in the mlx-serve log
+  showing thinking=false. The same chat also had tool calls failing on arguments (`manage_artifact() missing ...
+  'method'`, `Operation 0: Field required`); separate, not changed here.
+
 ## 2026-12-28
 - HANDOFF.md section 3a: Splash results, the corrected ~116K loop tally (Splash 3/18, mlx-serve 1/15, p = 0.61),
   the Dec 28 sampling table, and the candidates tried and not adopted. Why: the handoff had no record of the engine
