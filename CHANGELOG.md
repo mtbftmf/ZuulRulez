@@ -3,6 +3,16 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2027-01-01
+- Three open items settled on the Studio. (1) ddalcu/mlx-serve#2136 does not affect Splash 1.9.3: a sentence with
+  `<tool_call>` in it came back whole, finish `stop`, no call, in all four runs (tools on/off, streamed or not), as
+  did a control sentence. The first try, asked plainly, was refused by the model both with and without tools, so it
+  needs the copy-machine system prompt. (2) `caddy-upgrade.sh` verified by its effect: the firewall allows only
+  Caddy 2.11.9's Cellar path, with no 2.11.7 entry, which only the script's remove-then-add step produces. (3) macOS
+  27.3.1 checklist on the Studio (MacBook Pro items deferred): overrides held (63/63, 52/52 per-user disabled,
+  reassert 11 s after boot), watchdogd, wired limit, profile and the powermetrics grant pass; item 3 fails: 48 disabled
+  services run, because they start before the reassert and `launchctl disable` does not stop a running service. Why:
+  the architecture review's stale-doc list. Result: HANDOFF section 2a and 9 and the post-update verification doc
+  updated; the reassert bootout fix is written up, not applied.
 - HANDOFF and system profile corrections from the architecture review. (1) Section 2a: the `<tool_call>` cut-off
   (ddalcu/mlx-serve#2136) is an mlx-serve bug, so it is now marked as the fallback's. Splash passed llm-compat's tool
   checks, which do not cover this case, so the repro is listed as not yet run on Splash. (2) Section 9 item 3: the

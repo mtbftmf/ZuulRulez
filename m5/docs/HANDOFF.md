@@ -85,7 +85,9 @@ quick route the model called `recall_memories` and answered on the follow-up.
   about tool-call syntax. Splash passed llm-compat's tool checks on Jan 1 (a call streamed and not, and the answer
   after the tool result), but those do not cover this case. Test: ask for the sentence "The raw <tool_call> tag used
   to leak into the text, but now it does not." with and without `tools` against `:11234`; on mlx-serve, with tools
-  it stops after "The raw". Not yet run on Splash.
+  it stops after "The raw". Splash 1.9.3 (Jan 1): the whole sentence comes back, finish `stop`, no tool call, with and
+  without tools, streamed and not (the system prompt "You are a copy machine…" is needed: asked plainly, the model
+  refuses to repeat it either way).
 - Builtin Tools for Auto, trimmed Jan 1 (they were all on: 17 groups, ~16 KB of tool definitions per request,
   `tools=16367b` in the mlx-serve log). On: Time & Calculation, Ask User, Memory, Chat History, Notes, Knowledge
   Base, Web Search, Automations. Off: Artifacts and Canvas (Qwen4 called `manage_artifact` with missing arguments and
@@ -277,13 +279,21 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
 
 ## 9. Open
 
-1. macOS 27.3.1 is on the Studio: run the post-update checks in `docs/m5-max-post-os-update-verification.md`. The
-   `run-powermetrics` sudo check (section 4) is done: it passed on 27.3.1.
-2. `caddy-upgrade.sh` has not been through a real Caddy upgrade: the CHANGELOG records the script and its firewall fix,
-   not a run. Treat it as unverified until one is recorded.
+1. macOS 27.3.1 post-update checklist, Studio only (Jan 1; the MacBook Pro items 1 and 7 are deferred by the owner).
+   Passed: overrides held (63 of 63 still disabled, no `DRIFTED`, all 52 per-user entries disabled in
+   `print-disabled gui/$UID`, reassert ran 11 s after the Dec 26 boot), watchdogd not disabled, wired limit 114688,
+   RemoveMacAI profile present, `run-powermetrics` full sample with `sudo -n`. **Item 3 fails:** 48 services on the
+   disabled list run with PIDs (Siri, suggestd, intelligence*, analytics, imagent and others). Not a reset: `launchctl
+   disable` only stops launchd from starting a service, and these start in early boot before the reassert finishes;
+   neither the reassert nor `toggle on` boots out a running instance. Fix not made yet: bootout the running session
+   services after the disables (`hardening/macos-service-toggle-reassert.sh`), see
+   `docs/m5-max-post-os-update-verification.md`, macOS 27.3.1.
+2. `caddy-upgrade.sh`: verified by its effect. The firewall allows only `/opt/homebrew/Cellar/caddy/2.11.9/bin/caddy`,
+   with no 2.11.7 entry left, which is the script's remove-then-add step; a plain `brew upgrade` leaves the old path
+   and adds none. Caddy is 2.11.9 (Dec 22 upgrade). No log of the run itself: the script keeps none.
 3. Upstream mlx-serve issues to watch. Since Jan 1 they matter only for the fallback engine:
-   - ddalcu/mlx-serve#2136: reply cut off at `<tool_call>` when tools are present (section 2a). Still to run: the
-     same test on Splash.
+   - ddalcu/mlx-serve#2136: reply cut off at `<tool_call>` when tools are present (section 2a). Splash does not have
+     it (tested Jan 1).
    - ddalcu/mlx-serve#1801: Qwen4 GGUFs do not load. UD-Q8_K_XL failed Dec 15 on 26.12.2 and 26.12.4, on both
      the llama.cpp path (`unknown pre-tokenizer type: 'qwen4'`) and `--mlx-gguf` (missing `k_proj.scales`); not
      yet tried on 26.12.6. A release binary can be tried without touching production: unpack

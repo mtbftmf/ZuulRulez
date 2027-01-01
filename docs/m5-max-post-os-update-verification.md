@@ -158,3 +158,28 @@ The pre-fix script is at `/usr/local/bin/macos-service-toggle.sh.bak`. The M5's 
 **GPU limit.** `iogpu.wired_limit_mb` read 0 after the update reboot and again after a cold boot the same day. Nothing reapplies it. Set `sudo sysctl iogpu.wired_limit_mb=114688` by hand after each boot. A RunAtLoad daemon was considered and declined for now.
 
 **Baseline.** The M5 baseline is 63 (11 system, 52 session).
+
+## macOS 27.3.1 (26C91), Studio only (checked 2027-01-01)
+
+Installed on the M5 by Dec 26; last boot Dec 26 11:58. The MacBook Pro items (1, 7) were deferred by the owner.
+
+| Item | Result |
+| --- | --- |
+| 2. Overrides held | Pass: 63 of 63 `[still disabled]`, no `DRIFTED`; reassert finished 11:58:11, 11 s after boot, all `[OK]` |
+| 3. Live processes | **Fail: 48 of the disabled services are running** (e.g. `com.apple.siriinferenced`, `suggestd`, `intelligenceplatformd`, `analyticsagent`, `imagent`, `triald`, `geoanalyticsd`) |
+| 4. watchdogd enabled | Pass: not in `print-disabled system` |
+| 5. GPU limit | Pass: 114688 |
+| 6. Profile | Pass: `io.github.omlahore.removemacai` |
+| powermetrics grant | Pass: `sudo -n /usr/local/bin/run-powermetrics` full sample, exit 0 |
+
+**Why item 3 fails although item 2 passes.** `launchctl print-disabled gui/503` lists all 52 session labels as
+disabled, so nothing was reset. `launchctl disable` only stops launchd from starting a service later; it does not stop
+one that is running. These services start in early boot (PIDs 490-1,778) before the reassert finishes, and neither the
+reassert nor `macos-service-toggle.sh on` boots them out, so they run until logout or the next reboot, where the same
+race repeats. `status` cannot see this, which is why item 3 exists. Whether item 3 ever passed on earlier builds is not
+recorded.
+
+**Fix (not applied yet):** after the session disables, the reassert should `launchctl bootout gui/<uid>/<label>` each
+one that is running; a disabled service then stays down. One-service test first: `launchctl bootout
+gui/$UID/com.apple.weatherd`, then `launchctl list | grep weatherd` a minute later should print nothing.
+
