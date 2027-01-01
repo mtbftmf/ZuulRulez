@@ -3,6 +3,17 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2027-01-01
+- Qwen4 now runs on Splash 1.9.3; mlx-serve 26.12.6 stays installed, pinned and disabled as the fallback. Done on
+  the Studio with `brew install incoai/tap/splash` and `llm-stack.py engine splash`: the DFlash2 draft (791 MB)
+  downloaded once, mlx-serve stopped, Splash served `qwen4-35b-a3b` about 25 s after loading, and the thinking check
+  passed (quick route off, strong on, no setting off). `llm-compat.py`: 11 pass, 0 fail (the alias now passes;
+  `/metrics.json` 404, `/status` and `/metrics` 200). Live graded spot check, effort high: base 20/20 in 0.4 min,
+  vision 12/13 in 0.6 min (the serial number, missed on every engine). Splash's log showed Open WebUI's requests
+  arriving with thinking off (`effort absent → none · enable_thinking false`), one of them 5,703 tokens.
+  `brew list --pinned` lists splash. Why: same graded score as mlx-serve with ~30% less wall time, ~50% faster
+  prefill and ~16 GB less wired (full trial, same day). Result: README, HANDOFF (sections 2, 3a, 4, 7, 9) and the
+  system profile, including the three Open WebUI memories, now describe Splash; apply the memories with
+  `owui-memories.py --apply`. Back: `llm-stack.py engine mlx-serve`.
 - Qwen4 engine switch, mlx-serve or Splash, not run yet. New `llm-stack.py engine splash|mlx-serve` and
   `~/.config/macllm-stack/engine` (default mlx-serve). Splash runs as `com.$USER.splash-qwen4`
   (`m5/launchd/qwen4/splash-qwen4.plist.template`): the same pack link, `:11234`, `local/qwen4-35b-a3b` with

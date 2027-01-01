@@ -19,11 +19,11 @@ Everything runs on the Mac; the model servers are localhost-only. The Stack and 
 | --- | --- |
 | Hardware | Mac Studio M5 Max (18 CPU / 40 GPU), 128 GB, 1 TB, macOS 27.3 |
 | Mode | `~/.config/macllm-stack/mode`: `qwen4` since Dec 6 (`~/bin/llm-stack.py status`) |
-| qwen4: model and server | `qwen4-35b-a3b` = MLX pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit` (57 GB, vision and MTP included) in `~/.mlx-serve/packs/`, linked as `~/.mlx-serve/models/qwen4-35b-a3b`; mlx-serve 26.12.6 on `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve-qwen4`: `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. Wired ~40 GB idle |
+| qwen4: model and server | `qwen4-35b-a3b` = MLX pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit` (57 GB, vision and MTP included) in `~/.mlx-serve/packs/`, linked as `~/.mlx-serve/models/qwen4-35b-a3b`; Splash 1.9.3 (`incoai/tap/splash`, pinned) on `127.0.0.1:11234` since Jan 1, LaunchAgent `com.$USER.splash-qwen4`: Inco DFlash2 draft, `--max-context 192K --max-concurrent-requests 2 --idle-release off --default-reasoning-effort none`, served as `qwen4-35b-a3b`. mlx-serve 26.12.6 stays installed as the fallback (`com.$USER.mlx-serve-qwen4`, disabled) |
 | classic: workhorse | `flash-next` = MLX pack `ddalcu/Qwen3.8-Flash-Next-MLX-Serve-mixed-4-8bit` (4-bit affine, ~65 GB weights + 30 GB n-gram table mmapped), via `~/.mlx-serve/models/flash-next`. Vision and MTP included |
 | classic: Flash server | [mlx-serve](https://github.com/ddalcu/mlx-serve) (26.12.6 now, `brew pin`ned; 26.11.2 when measured) on `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve`: `--ctx-size 196608 --mtp --no-pld --max-concurrent 2 --metrics` |
 | classic: router / vision / tasks | `gemma-4-26b-a4b-it-qat` = MLX pack `mlx-community/gemma-4-26B-A4B-it-qat-4bit` (~15 GB) via `~/.mlx-serve/models/gemma-4-26b-a4b-it-qat`, in a second mlx-serve on `127.0.0.1:11235`, LaunchAgent `com.$USER.mlx-serve-gemma`: `--ctx-size 32768 --max-concurrent 2 --metrics`. Thinking off unless a request turns it on (Gemma-* personas do). Moved from LM Studio Nov 3 |
-| Rollback | qwen4 → classic: `~/bin/llm-stack.py classic`. The Flash and Gemma packs were deleted Dec 26, so it first prints the two `hf download` commands (~110 GB) and leaves Qwen4 running; once they are back the switch takes about a minute. 8-bit → 4-bit Qwen4 pack: `llm-stack.py pack 4bit`. The Flash GGUF and LM Studio were removed Nov 3 after the blind quality check (`llm-compare.py`). Recovery from a broken mlx-serve or pack: the pin keeps mlx-serve at 26.12.6, `~/bin/mlx-upgrade.sh <version>` goes back to an earlier release (a prebuilt download, about a minute), and the packs re-download with `hf download` into the Hugging Face cache |
+| Rollback | qwen4 → classic: `~/bin/llm-stack.py classic`. The Flash and Gemma packs were deleted Dec 26, so it first prints the two `hf download` commands (~110 GB) and leaves Qwen4 running; once they are back the switch takes about a minute. Splash → mlx-serve: `llm-stack.py engine mlx-serve` (about a minute, Open WebUI untouched). 8-bit → 4-bit Qwen4 pack: `llm-stack.py pack 4bit`. The Flash GGUF and LM Studio were removed Nov 3 after the blind quality check (`llm-compare.py`). Recovery from a broken mlx-serve or pack: the pin keeps mlx-serve at 26.12.6, `~/bin/mlx-upgrade.sh <version>` goes back to an earlier release (a prebuilt download, about a minute), and the packs re-download with `hf download` into the Hugging Face cache |
 | Front end | Open WebUI 0.14.3, launchd daemon on `127.0.0.1:8080`, data in `~/open-webui-data` |
 | HTTPS | Caddy (`brew services`) with its own local CA: Open WebUI on `:8443`, System Monitor on `:9443`; the HTTP ports are loopback only. Setup, per-device CA trust and the two-network name issue: `m5/docs/m5-max-https.md` |
 | GPU wired limit | `iogpu.wired_limit_mb` = 114688 (112 GiB), set at boot by the LaunchDaemon `com.user.m5-wired-limit` (it resets to 0 on reboot; see `m5/docs/m5-operations.md`) |
@@ -154,7 +154,7 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 
 | | classic | qwen4 |
 | --- | --- | --- |
-| Servers | Flash `:11234` + Gemma `:11235` | Qwen4 `:11234` (`com.$USER.mlx-serve-qwen4`, `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`, template `m5/launchd/qwen4/`) |
+| Servers | Flash `:11234` + Gemma `:11235` | Qwen4 `:11234` on Splash (`com.$USER.splash-qwen4`) or, after `llm-stack.py engine mlx-serve`, mlx-serve (`com.$USER.mlx-serve-qwen4`); templates in `m5/launchd/qwen4/` |
 | Auto quick route | Gemma, thinking off | Qwen4, thinking off (`FAST_KWARGS {"enable_thinking": false}`), Qwen's non-thinking sampling: temperature 0.7, top_p 0.8, top_k 20 (Dec 28) |
 | Auto strong / deep | Flash medium, cap 8192 / xhigh, 24576 | Qwen4 high, cap 16384 / xhigh, 32768 |
 | Task model (titles, tags) | Gemma | Qwen4 (thinking off: Open WebUI sends no kwargs) |
@@ -179,8 +179,8 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 | Is the model up? | `curl -s http://127.0.0.1:11234/health` (Qwen4 or Flash); classic Gemma `:11235/health` |
 | Restart Flash only | `STOP_GEMMA=0 STOP_OWUI=0 ~/bin/flash-down.sh && OWUI_LABEL= ~/bin/flash-up.sh` (not `kickstart -k`: it does not reload a plist, `m5-operations.md` §2) |
 | Restart Gemma only | `STOP_MLX=0 STOP_OWUI=0 ~/bin/flash-down.sh && OWUI_LABEL= ~/bin/flash-up.sh` |
-| Logs | `~/.mlx-serve/logs/mlx-serve-11234.log` (Qwen4 or Flash), `mlx-serve-11235.log` (Gemma); launchd output in `~/Library/Logs/mlx-serve-qwen4.log`, `mlx-serve.log`, `mlx-serve-gemma.log` |
-| Metrics (tok/s, memory, TTFT) | `curl -s http://127.0.0.1:11234/metrics.json` (Flash), `:11235/metrics.json` (Gemma) |
+| Logs | Qwen4 on Splash: `~/Library/Logs/splash-qwen4.log` (one `Started` line per request, with its effort and thinking). mlx-serve: `~/.mlx-serve/logs/mlx-serve-11234.log` (Qwen4 or Flash), `mlx-serve-11235.log` (Gemma); launchd output in `~/Library/Logs/mlx-serve-qwen4.log`, `mlx-serve.log`, `mlx-serve-gemma.log` |
+| Metrics (tok/s, memory, TTFT) | Splash: `curl -s http://127.0.0.1:11234/status` (JSON) or `/metrics` (Prometheus). mlx-serve: `/metrics.json` on `:11234` (Flash) and `:11235` (Gemma) |
 | Upgrade Open WebUI (with backup and rollback) | `~/bin/owui-upgrade.sh` |
 | Upgrade mlx-serve (stop, upgrade, restart, re-pin; rollback by version) | `~/bin/mlx-upgrade.sh --check`, then `~/bin/mlx-upgrade.sh`; roll back by version, e.g. `~/bin/mlx-upgrade.sh 26.10.3` |
 | Upgrade Splash (same steps, then `llm-compat.py`) | `~/bin/splash-upgrade.sh --check`, then `~/bin/splash-upgrade.sh`; roll back by version, e.g. `~/bin/splash-upgrade.sh 1.9.3`. Only while Qwen4 runs on Splash |

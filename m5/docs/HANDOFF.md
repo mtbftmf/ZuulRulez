@@ -26,7 +26,8 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 | --- | --- | --- |
 | Mode | `qwen4` since Dec 6 | One model. Flash-Next and Gemma 4 are stopped, their agents disabled, and their packs deleted Dec 26: `llm-stack.py classic` stops before touching Qwen4 and prints the `hf download` commands (~110 GB) |
 | Model | Qwen4-35B-A3B, 8-bit | ID `qwen4-35b-a3b`, pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit`; local files matched the published pack Dec 22 |
-| mlx-serve | **26.12.6** (MLX 0.33.0) | Upgraded from 26.12.2 on Dec 22; `brew pin`ned. Never use 26.12.3 (wrong KV-cache values on Qwen4) |
+| Engine | **Splash 1.9.3** since Jan 1 | `incoai/tap/splash`, `brew pin`ned; LaunchAgent `com.$USER.splash-qwen4`, engine file `~/.config/macllm-stack/engine`. Switched with `llm-stack.py engine splash`: llm-compat 11 pass 0 fail, live graded base 20/20, vision 12/13 (the serial number, as always). Back: `llm-stack.py engine mlx-serve` |
+| mlx-serve (fallback) | **26.12.6** (MLX 0.33.0), installed, agent disabled | Production Dec 22 to Jan 1; `brew pin`ned. Never use 26.12.3 (wrong KV-cache values on Qwen4). Retire later, maybe |
 | Open WebUI | **0.14.3** | Upgraded from 0.14.0 on Dec 22 (security fixes) |
 | Caddy | **2.11.9** | Upgraded from 2.11.7 on Dec 22 |
 | macOS | **27.3.1** (26C91) | Installed on the Studio by Dec 26. After reboot `iogpu.wired_limit_mb` read 114688. The `run-powermetrics` sudo grant works on 27.3.1: `sudo -n -l` check `exit=0`, and `llm-energy.py` ran it with `sudo -n` on Dec 26 |
@@ -35,7 +36,7 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 
 | Service | Listens on | Job |
 | --- | --- | --- |
-| Qwen4 | `127.0.0.1:11234` | LaunchAgent `com.$USER.mlx-serve-qwen4`; or `com.$USER.splash-qwen4` after `llm-stack.py engine splash` (`~/.config/macllm-stack/engine`; one of the two is loaded) |
+| Qwen4 | `127.0.0.1:11234` | LaunchAgent `com.$USER.splash-qwen4` (Splash); `com.$USER.mlx-serve-qwen4` is disabled, loaded only after `llm-stack.py engine mlx-serve` |
 | Open WebUI | `127.0.0.1:8080` | LaunchDaemon `com.openwebui.serve` |
 | System Monitor | `127.0.0.1:9090` | LaunchDaemon `com.user.macmonitor` |
 | Caddy, LAN HTTPS | `:8443` (Open WebUI), `:9443` (monitor) | LaunchAgent `sh.brew.caddy`, managed by `brew services` |
@@ -43,10 +44,17 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 
 Nothing should listen on `:11235`. Gemma being down is correct in qwen4 mode.
 
-The server runs with `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. `iogpu.wired_limit_mb` is 114688 on
+Splash runs `local/qwen4-35b-a3b` from the pack link with `--served-model-name qwen4-35b-a3b --announce-served-name`,
+Inco's DFlash2 draft (`~/.splash/drafts/`), `--max-context 192K --max-concurrent-requests 2 --idle-release off
+--default-reasoning-effort none` (template `m5/launchd/qwen4/splash-qwen4.plist.template`). A request with no thinking
+setting does not think (the log shows `effort absent → none · thinking off`); Auto, personas and `qwen4-tasks` set it
+anyway. Metrics: `/status` (JSON) and `/metrics` (Prometheus); there is no `/metrics.json`. mlx-serve, if switched
+back, runs with `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. `iogpu.wired_limit_mb` is 114688 on
 purpose, set at boot by `com.user.m5-wired-limit`. It is a ceiling, not reserved memory.
 
-**Memory at idle is the whole pack.** On 26.12.6 the server holds all weights resident from start: Dec 26, 3 minutes
+**Memory.** On Splash 1.9.3 the full trial measured 43.6 GB wired with the model loaded; the live idle figure is not
+recorded yet (`curl -s 127.0.0.1:11234/status`, `memory_actual`, plus `top`). The mlx-serve history below stays for
+the fallback. **On mlx-serve, memory at idle is the whole pack.** On 26.12.6 the server holds all weights resident from start: Dec 26, 3 minutes
 after a reboot, `/metrics.json` showed `weights_live_bytes` 60.1 GB, `live_kv_bytes` 0, `mlx_cache_bytes` 0,
 `hot_cache_bytes` 0.13 GB; `top` showed mlx-serve at 56G and PhysMem 60G wired, no swap, one model server, nothing
 else above 1.7 GB (Open WebUI). It is not a leak and not the macOS update. The idle figure grew in two steps:
@@ -81,7 +89,7 @@ quick route the model called `recall_memories` and answered on the follow-up.
   retried until the context reached 64K), Code Interpreter, To-dos, Calendar, Users, Skills, Visualizations, Tool
   Creation and Model Creation (a chat should not create tools or models). The Filters row still lists Reasoning
   Budget (Flash Next); it only acts on `flash-next`, so it does nothing for Qwen4.
-- Personas (Qwen4-*) talk to mlx-serve directly, not through the router. Their tool settings are their own; the Flash
+- Personas (Qwen4-*) talk to the model server directly, not through the router. Their tool settings are their own; the Flash
   personas had Builtin Tools off (`owui-sync-flash.sh`).
 - Changing the router: paste `m5/openwebui/auto_router.py` into Admin > Functions > Auto Router (valves are kept), or
   let `llm-stack.py qwen4` push it when the repo version is newer.
@@ -124,7 +132,8 @@ memory, SSD, fans and power-supply losses are not included, so the wall reads mo
 **Splash** (incoai) was tried with the live 8-bit pack linked in, not copied (`model-trial.sh`, `ENGINE=splash`,
 `TRIAL_TESTS=only` for a 5-minute check). Latest, 1.9.2 on Dec 26: decode 152-166 tok/s, prefill 9,034 tok/s at
 7.8K, TTFT 48 ms, against mlx-serve 26.12.6's ~143, ~5,900 and 116 ms. It is faster, mostly at reading prompts.
-Splash is uninstalled; a trial reinstalls it.
+The full trial (1.9.3, Jan 1) graded 126/140 like mlx-serve 26.12.6, in 9.4 against 13.8 minutes; Splash has been
+production since Jan 1 (section 2).
 
 **The ~116K thinking loop.** On `hard-ctx-100k` (a two-hop lookup in a ~116K-token log of near-identical lines) the
 model sometimes repeats one line of the log in its thinking until the 8,192-token cap. A tally of every saved run in
@@ -140,7 +149,7 @@ model sometimes repeats one line of the log in its thinking until the 8,192-toke
 The mlx-serve loop (Dec 6) repeated the same line as Splash 1.8.0's. 3/18 against 1/15 is not a significant
 difference (Fisher p = 0.61): the loop is a Qwen4 behaviour that both engines show. Notes before Dec 27 said it was
 Splash-only; that was wrong. The pack is 8-bit throughout, so 4-bit attention (the theory in Splash issue #1050) is
-not the whole cause. Production stays on mlx-serve for stability and because it is set up, not because of the loop.
+not the whole cause. The move to Splash on Jan 1 was for speed and memory, not the loop.
 Retest Splash with `TRIAL_TESTS=only` when a release mentions long-context repetition.
 
 **Sampling with thinking off** (the quick route), Dec 28, live server, 3 runs:
@@ -167,7 +176,8 @@ sends a notification. Do not add an auto-install.
 
 | Component | Command |
 | --- | --- |
-| mlx-serve | `mlx-upgrade.sh --check`, then `mlx-upgrade.sh`; roll back with `mlx-upgrade.sh 26.12.2` |
+| Splash (production) | `splash-upgrade.sh --check`, then `splash-upgrade.sh` (ends with `llm-compat.py`); roll back with `splash-upgrade.sh 1.9.3` |
+| mlx-serve (fallback) | Only while it serves: `llm-stack.py engine mlx-serve` first, then `mlx-upgrade.sh`; `--check` works any time |
 | Open WebUI | `owui-upgrade.sh` (backs up first), then send a real chat message |
 | Caddy | `caddy-upgrade.sh`, then load both pages from another device |
 | macOS | MacBook Pro first: `docs/os-update-canary-handoff.md` |
@@ -230,7 +240,7 @@ Setup, CA trust per device and the PKI controls: `m5-max-https.md`.
 | mlx-serve thinks only when a request asks | Since 26.12.6 a request without a thinking setting thinks (Qwen4 default high). Open WebUI's tasks therefore use `qwen4-tasks` (thinking off, 2048 cap) since Jan 1 |
 | The ~116K thinking loop happens only on Splash | Also on mlx-serve (1 in 15 vs Splash 3 in 18, not significant); section 3a |
 | The quick route samples at temperature 1.0 | 0.7, top_p 0.8 since Dec 28 |
-| mlx-serve 26.12.2 is in production | 26.12.6 since Dec 22 |
+| mlx-serve 26.12.2 is in production | 26.12.6 from Dec 22, Splash 1.9.3 since Jan 1 (mlx-serve kept as fallback) |
 | Classic mode is a one-command fallback | Its packs were deleted Dec 26; `llm-stack.py classic` needs them downloaded again first |
 | Qwen4 sits at ~40 GB wired idle | ~56 GiB since Dec 22 (whole pack resident on 26.12.6); ~45 GB Dec 10-21 |
 | Wait until `pgrep -x mac_monitor` is empty | It is always empty. Use `pgrep -f '[m]ac_monitor\.py'` |
@@ -268,13 +278,9 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
      `mlx-serve-bin-macos-arm64.tar.gz` into `~/llm-trial` and pass `SERVE_BIN` (plus `TRIAL_MLX_GGUF=1` for the MLX
      path) to `model-trial.sh`.
 
-4. Move Qwen4 to Splash (Jan 1 plan; mlx-serve stays installed as the fallback, maybe retired later). The tools
-   are in the repo: `llm-stack.py engine splash|mlx-serve`, `splash-qwen4.plist.template`, `splash-upgrade.sh`,
-   and the System Monitor's Splash reader (engine file). Steps on the Studio: `brew install incoai/tap/splash`,
-   `./install.sh --apply`, `llm-stack.py engine splash` (downloads the DFlash2 draft once, stops mlx-serve, starts
-   Splash, goes back by itself on failure), `llm-compat.py` (expect 0 FAIL: the alias fails without
-   `--served-model-name`), a graded spot check, and one Open WebUI chat plus a task-log line. Record it here and
-   in section 2 once it has run. Back: `llm-stack.py engine mlx-serve`.
+4. Qwen4 moved to Splash on Jan 1 (done; section 2). Left: record the live idle memory on Splash; retest the
+   ~116K loop on Splash with `TRIAL_TESTS=only` when a release mentions long-context repetition; decide later whether
+   to retire mlx-serve (then `brew uninstall`, remove its plist, and drop `engine mlx-serve`).
 
 ## 10. Other docs
 

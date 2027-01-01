@@ -19,9 +19,10 @@ brings back Flash-Next + Gemma (the sections below Current mode) in about a minu
 | Model | Qwen4-35B-A3B, MLX pack `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit` (57 GB, 8-bit throughout, 8-bit MTP head, vision included), identifier `qwen4-35b-a3b` |
 | Files | `~/.mlx-serve/packs/Qwen4-35B-A3B-MLX-Serve-8bit`, linked as `~/.mlx-serve/models/qwen4-35b-a3b`. The 4-bit fallback pack (`unsloth/Qwen4-35B-A3B-MLX-4bit`) was deleted Dec 10; Flash and Gemma weights stay in the Hugging Face cache for classic mode |
 | MTP head | `model-mtp.safetensors` (8-bit g64): Qwen's Dec 7 update via ddalcu `9b3ef1d4`, live since Dec 10. Depth adaptive (no `--mtp-max-depth`). Acceptance is only in the log's `[spec-stats] mode=mtp` lines (`drafted`, `accepts`, `attempts`; `depth=` is the planner's ceiling); `/metrics.json` has no acceptance counters |
-| Engine | mlx-serve 26.12.6 (MLX 0.33.0) since Dec 22, 26.12.2 before; Homebrew tap `ddalcu/mlx-serve`, `brew pin`ned |
-| Server | `127.0.0.1:11234`, LaunchAgent `com.$USER.mlx-serve-qwen4` (template `m5/launchd/qwen4/`): `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. Flash and Gemma agents `launchctl disable`d |
-| Logs | `~/.mlx-serve/logs/mlx-serve-11234.log`, `~/Library/Logs/mlx-serve-qwen4.log` |
+| Engine | Splash 1.9.3 since Jan 1 (Homebrew `incoai/tap/splash`, `brew pin`ned; engine file `~/.config/macllm-stack/engine`). mlx-serve 26.12.6 (MLX 0.33.0, Dec 22 to Jan 1; 26.12.2 before) stays installed and pinned as the fallback: `llm-stack.py engine mlx-serve` |
+| Server | `127.0.0.1:11234`, LaunchAgent `com.$USER.splash-qwen4` (template `m5/launchd/qwen4/splash-qwen4.plist.template`): `local/qwen4-35b-a3b` served as `qwen4-35b-a3b` (`--served-model-name`, `--announce-served-name`), draft `~/.splash/drafts/Qwen4-35B-A3B-DFlash2` (`incoai/Qwen4-35B-A3B-DFlash2`), `--max-context 192K --max-concurrent-requests 2 --idle-release off --default-reasoning-effort none`. Splash drafts with the DFlash2 draft given by `--draft-model`. `com.$USER.mlx-serve-qwen4` (`--ctx-size 196608 --mtp --max-concurrent 2 --metrics`), Flash and Gemma agents `launchctl disable`d |
+| Logs | `~/Library/Logs/splash-qwen4.log`; mlx-serve: `~/.mlx-serve/logs/mlx-serve-11234.log`, `~/Library/Logs/mlx-serve-qwen4.log` |
+| Measured on Splash 1.9.3 (Jan 1 full trial; live spot check the same day) | `llm-bench.py` decode 160-175 tok/s on 512 tokens, prefill 9,009 tok/s at 7.8K, TTFT 48 ms; graded 126/140 (base 20, hard 31, vision 35, chat 33, long 7), same total as mlx-serve 26.12.6, in 9.4 against 13.8 min; 43.6 GB wired with the model loaded. Live after the switch: llm-compat 11 pass 0 fail; base 20/20 in 0.4 min, vision 12/13 in 0.6 min |
 | Auto Router | v1.7.0 (tools pass through, Function Calling Native): quick route thinking off (`FAST_KWARGS {"enable_thinking": false}`), strong `high` cap 16384, deep `xhigh` cap 32768; task model `qwen4-35b-a3b` (thinking off) |
 | Personas | Qwen4-* (8, cloned from Flash-*, effort medium -> high, IT-Deep xhigh); Flash-* and Gemma-* hidden |
 | Measured (Dec 6, effort high) | decode 135 tok/s on 512 tokens, TTFT 134 ms, prefill 5,910 tok/s @ 7.8K; wired ~40 GB idle |
@@ -175,23 +176,24 @@ Source text for the Open WebUI memories about this host (Settings → Personaliz
 `owui-memories.py` reads this section: each numbered item is one memory, keyed by the text before
 its first colon (parts in parentheses ignored); `--apply` replaces the memory with the same key or adds it. Keep the keys stable.
 
-1. M5 Max LLM engine (Dec 22): one model, Qwen4-35B-A3B (qwen4-35b-a3b, MLX 8-bit pack
-   ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit, vision included), runs on mlx-serve 26.12.6 at
-   127.0.0.1:11234, LaunchAgent com.$USER.mlx-serve-qwen4, 192K context, MTP on, 2 concurrent
-   requests, metrics at /metrics.json. Flash-Next and Gemma 4 are stopped and hidden;
-   llm-stack.py status shows the mode, llm-stack.py classic brings them back (Flash :11234,
-   Gemma :11235), llm-stack.py qwen4 returns. flash-up.sh starts whatever the mode says.
-   There is no other engine on this Mac.
-2. M5 Max LLM effort (Jan 1): on mlx-serve 26.12.6 a request with no thinking setting thinks
-   (Qwen4's default, reasoning_effort high), so every caller sets it: chat_template_kwargs
+1. M5 Max LLM engine (Jan 1): one model, Qwen4-35B-A3B (qwen4-35b-a3b, MLX 8-bit pack
+   ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit, vision included), runs on Splash 1.9.3 at
+   127.0.0.1:11234, LaunchAgent com.$USER.splash-qwen4, DFlash2 draft, 192K context, 2 concurrent
+   requests, metrics at /status and /metrics. mlx-serve 26.12.6 is installed but stopped, as the
+   fallback: llm-stack.py engine mlx-serve switches to it, engine splash switches back.
+   Flash-Next and Gemma 4 are stopped, hidden and their packs deleted; llm-stack.py status shows
+   the mode and engine. flash-up.sh starts whatever the mode and engine say.
+2. M5 Max LLM effort (Jan 1): on Splash a request with no thinking setting does not think
+   (--default-reasoning-effort none; mlx-serve thought at high), but every caller still sets it: chat_template_kwargs
    {"enable_thinking": false} or {"enable_thinking": true, "reasoning_effort": "high"}
    (low, high or xhigh; Qwen4 has no medium). Auto Router v1.7.0 sends quick replies with
    thinking off, strong ones at high (cap 16384 tokens) and deep ones at xhigh (cap 32768).
    Qwen4-* personas send high (Qwen4-IT-Deep xhigh). Titles, tags and query checks use the
    task model qwen4-tasks: thinking off, 2048-token cap. max_tokens is the real time limit.
-3. M5 Max measured performance (Dec 22): Qwen4-35B-A3B 8-bit on mlx-serve 26.12.6 decodes about
-   143 tok/s, 5,900 tok/s prefill at 7.8K, about 120 ms TTFT; wired ~40 GB idle, no swap. Graded
-   127 and 129 of 140 items in two runs on 26.12.2 (4-bit pack 120). Weak spots: an exact lookup among near-identical lines
+3. M5 Max measured performance (Jan 1): Qwen4-35B-A3B 8-bit on Splash 1.9.3 decodes about
+   160-175 tok/s, about 9,000 tok/s prefill at 7.8K, about 50 ms TTFT, 43.6 GB wired with the
+   model loaded (mlx-serve 26.12.6: 143 tok/s, 5,900, 120 ms, ~60 GB). Graded 126 of 140 on both
+   engines, Splash about 30% faster through the set. Weak spots: an exact lookup among near-identical lines
    at ~116K tokens, and fiddly images late in a long chat, where it can spend its whole token cap
    thinking.
 
@@ -201,7 +203,7 @@ The repo-workflow and M5-scope memories from Oct 23 are unchanged.
 
 ## Still open
 
-- Rerun the graded set on 26.12.6 (the 127 and 129 are from 26.12.2).
+- Record Splash's live idle memory (`/status` `memory_actual`, `top`).
 - A later mlx-serve whose llama.cpp loads Qwen4 GGUFs: UD-Q8_K_XL could then run without Splash.
 - `max_tokens` on personas used outside Auto.
 - Classic mode only: Gemma drafter (`--drafter`) never tried. The Oct 27 swap watch closed without swap growth.
