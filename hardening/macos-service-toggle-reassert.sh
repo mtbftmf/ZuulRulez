@@ -15,8 +15,17 @@
 #   placeholder accounts like _windowserver) and re-targets using the
 #   CURRENT console uid rather than the one baked into the state file.
 #
+# - then stops any session-domain service that is still running. `launchctl
+#   disable` only stops launchd from STARTING a service; many of these start in
+#   early boot before this script gets there, and kept running until logout
+#   (macOS 27.3.1, 2027-01-01: 63/63 disabled, yet 48 running). `launchctl
+#   bootout` of an Apple service is refused under SIP (error 150), but the
+#   console user may SIGTERM its own processes, and a disabled service is not
+#   restarted (weatherd stayed down). REASSERT_STOP=0 skips this pass.
+#
 # Install as a RunAtLoad LaunchDaemon. Does nothing if disabled.state
 # doesn't exist (i.e. `on` was never run / `off` already reverted it).
+# Safe to run by hand (sudo) at any time: the disables are idempotent.
 
 set -uo pipefail
 
@@ -142,6 +151,41 @@ fi
       done
       if [ "${#FAILED_LINES[@]}" -gt 0 ]; then
         echo "  GAVE UP on ${#FAILED_LINES[@]} entries after 6 retries"
+      fi
+
+      if [ "${REASSERT_STOP:-1}" = 1 ]; then
+        echo "-- stopping disabled session services that are running --"
+        STOPPED_PIDS=()
+        STOPPED_SVCS=()
+        for line in "${SESSION_LINES[@]}"; do
+          IFS='|' read -r svc domain desc <<< "$line"
+          if [[ "$domain" == user/* ]]; then target_domain="user/$CONSOLE_UID"; else target_domain="gui/$CONSOLE_UID"; fi
+          pid="$(launchctl print "$target_domain/$svc" 2>/dev/null | awk '$1 == "pid" && $2 == "=" {print $3; exit}')"
+          [[ "$pid" =~ ^[0-9]+$ ]] || continue
+          # Only the console user's own processes, and as that user (no root kill).
+          owner="$(ps -o user= -p "$pid" 2>/dev/null | tr -d ' ')"
+          if [[ "$owner" != "$CONSOLE_USER" ]]; then
+            echo "  [SKIP] $svc pid $pid owned by ${owner:-nobody}, not $CONSOLE_USER"
+            continue
+          fi
+          if sudo -u "$CONSOLE_USER" kill -TERM "$pid" 2>>"$LOGFILE"; then
+            STOPPED_PIDS+=("$pid"); STOPPED_SVCS+=("$svc|$target_domain")
+          else
+            echo "  [FAILED] $svc pid $pid: kill refused"
+          fi
+        done
+        if [ "${#STOPPED_PIDS[@]}" -eq 0 ]; then
+          echo "  none running"
+        else
+          sleep 10   # then check: still alive, or started again under a new pid?
+          for i in "${!STOPPED_PIDS[@]}"; do
+            pid="${STOPPED_PIDS[$i]}"; IFS='|' read -r svc target_domain <<< "${STOPPED_SVCS[$i]}"
+            now="$(launchctl print "$target_domain/$svc" 2>/dev/null | awk '$1 == "pid" && $2 == "=" {print $3; exit}')"
+            if kill -0 "$pid" 2>/dev/null; then echo "  [STILL RUNNING] $svc pid $pid"
+            elif [[ "$now" =~ ^[0-9]+$ ]]; then echo "  [RESTARTED] $svc pid $pid -> $now"
+            else echo "  [STOPPED] $svc pid $pid"; fi
+          done
+        fi
       fi
     else
       echo "  no real console user session appeared within 120s — session-domain entries skipped"

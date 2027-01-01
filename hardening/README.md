@@ -19,6 +19,12 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/com.macos-service-toggle.
 sudo /usr/local/bin/macos-service-toggle.sh status
 ```
 
+After the disables, the reassert also stops each disabled session service that is already running (SIGTERM, as the
+console user): `launchctl disable` does not stop a running service, these start in early boot before the reassert, and
+`launchctl bootout` of an Apple service is refused under SIP. A disabled service is not restarted. The log marks each
+`[STOPPED]`, `[STILL RUNNING]` or `[RESTARTED]`; `REASSERT_STOP=0` in the plist's environment turns the pass off. The
+script is safe to run by hand with `sudo` at any time.
+
 Undo everything this script changed: `sudo /usr/local/bin/macos-service-toggle.sh off`, then `sudo launchctl bootout system/com.macos-service-toggle.reassert`.
 
 ## Headless hosts

@@ -3,6 +3,15 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2027-01-01
+- `hardening/macos-service-toggle-reassert.sh`: after the disables, stop each disabled session service that is
+  running (pid from `launchctl print`, only processes owned by the console user, SIGTERM sent as that user), then
+  log `[STOPPED]`, `[STILL RUNNING]` or `[RESTARTED]` 10 s later; `REASSERT_STOP=0` skips it. Why: on macOS 27.3.1
+  all 63 overrides held but 48 of the disabled services ran, started in early boot before the reassert;
+  `launchctl bootout gui/$UID/com.apple.weatherd` is refused under SIP (error 150), while `pkill -x weatherd` stopped it
+  and it did not come back within a minute. Result: `bash -n` clean; a mock run (fake launchctl/stat/id/ps/sudo, real
+  processes) stopped two running services, reported a respawning one as `[RESTARTED]`, skipped a service that was not
+  running and left the system entry alone. Not yet run on the Studio. hardening README, verification doc and HANDOFF
+  item 1 updated.
 - Three open items settled on the Studio. (1) ddalcu/mlx-serve#2136 does not affect Splash 1.9.3: a sentence with
   `<tool_call>` in it came back whole, finish `stop`, no call, in all four runs (tools on/off, streamed or not), as
   did a control sentence. The first try, asked plainly, was refused by the model both with and without tools, so it

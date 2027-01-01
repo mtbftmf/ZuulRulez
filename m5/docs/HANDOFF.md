@@ -285,8 +285,9 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
    RemoveMacAI profile present, `run-powermetrics` full sample with `sudo -n`. **Item 3 fails:** 48 services on the
    disabled list run with PIDs (Siri, suggestd, intelligence*, analytics, imagent and others). Not a reset: `launchctl
    disable` only stops launchd from starting a service, and these start in early boot before the reassert finishes;
-   neither the reassert nor `toggle on` boots out a running instance. Fix not made yet: bootout the running session
-   services after the disables (`hardening/macos-service-toggle-reassert.sh`), see
+   neither the reassert nor `toggle on` stops a running instance, and `launchctl bootout` is refused under SIP. Fix
+   in the repo: the reassert now stops them (SIGTERM as the console user; a disabled service is not restarted, as
+   `weatherd` showed). Install it, run it by hand once, then re-check item 3; see
    `docs/m5-max-post-os-update-verification.md`, macOS 27.3.1.
 2. `caddy-upgrade.sh`: verified by its effect. The firewall allows only `/opt/homebrew/Cellar/caddy/2.11.9/bin/caddy`,
    with no 2.11.7 entry left, which is the script's remove-then-add step; a plain `brew upgrade` leaves the old path

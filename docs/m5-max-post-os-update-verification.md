@@ -179,7 +179,11 @@ reassert nor `macos-service-toggle.sh on` boots them out, so they run until logo
 race repeats. `status` cannot see this, which is why item 3 exists. Whether item 3 ever passed on earlier builds is not
 recorded.
 
-**Fix (not applied yet):** after the session disables, the reassert should `launchctl bootout gui/<uid>/<label>` each
-one that is running; a disabled service then stays down. One-service test first: `launchctl bootout
-gui/$UID/com.apple.weatherd`, then `launchctl list | grep weatherd` a minute later should print nothing.
+**Fix.** `launchctl bootout gui/$UID/com.apple.weatherd` is refused: `150: Operation not permitted while System
+Integrity Protection is engaged`. Stopping the process works: `pkill -x weatherd` as the user, and a minute later
+`weatherd` had not come back, because a disabled service is not restarted. The reassert
+(`hardening/macos-service-toggle-reassert.sh`) now ends with a stop pass: for each session entry it reads the pid from
+`launchctl print`, checks the process belongs to the console user, sends SIGTERM as that user, and 10 s later logs
+`[STOPPED]`, `[STILL RUNNING]` or `[RESTARTED]` per service. `REASSERT_STOP=0` skips it. Check after a boot (or a
+manual `sudo /usr/local/bin/macos-service-toggle-reassert.sh`): item 3's command should print no process lines.
 
