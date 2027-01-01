@@ -15,6 +15,11 @@ newest first. Format: `YYYY-MM-DD — what changed, why, measured result`.
   stale snapshots and a jittery poll clock reads 170 live and 170 decode, two overlapping requests read 340 live
   and set no decode rate, a 1.3 s reply sets none. The stored q4 peak (235) has to be purged with the monitor
   stopped.
+- Verified on the Studio after the patch (11:45): the stored q4 peak (235) purged with the monitor booted out
+  (peaks file backed up first). One 1,336-token reply, thinking off: live readings ~160.9, ~150.3, ~155.3 n=1
+  during it; afterwards the row read 160.2 with a new peak of 160, against Splash's own `timings.predicted_per_second`
+  of 159.8 for that reply (0.3% apart). The same prompt on the old reader had read 195, then 145, against Splash's
+  152.7.
 
 ## 2027-01-01
 - Qwen4 row reads Splash as well as mlx-serve. New engine file `~/.config/macllm-stack/engine` (`mlx-serve`, the
