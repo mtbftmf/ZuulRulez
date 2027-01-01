@@ -13,6 +13,25 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   boots (Dec 15, Dec 26). `~/ecc.log` and the baseline LaunchAgent are deliberately not committed: the log is
   machine data and the plist hard-codes `/Users/ewagner`.
 ## 2027-01-01
+- Full Splash trial (brew installed 1.9.3), the live 8-bit pack linked in, Inco DFlash2 draft, effort high, live
+  Qwen4 stopped (`STOP_OWUI=0`), compared with mlx-serve 26.12.6 (`live-26.12.6-*`, Dec 26):
+
+  | | Splash 1.9.3 | mlx-serve 26.12.6 |
+  | --- | --- | --- |
+  | llm-bench decode, 512 tok sampled | 160-175 tok/s | ~143 |
+  | Prefill at 7.8K / TTFT | 9,009 tok/s / 48 ms | ~5,900 / 116 ms |
+  | Base / hard / vision / chat / long | 20 / 31 / 35 / 33 / 7 | 19 / 30 / 36 / 33 / 8 |
+  | Total of 140 | **126** | **126** |
+  | Tier wall time (base+hard+vision+chat+long) | 9.4 min | 13.8 min |
+  | Thinking loops / cap hits | 0 / 3 | 0 / 4 |
+  | Wired with the model loaded | 43.6 GB | ~60 GB |
+
+  The ~116K lookup went 2/3 (one cap hit without a repeated line). Why: a Reddit user's 190-200 tok/s with Splash +
+  DFlash2 in agentic coding, and the Dec 27 finding that the loop is not Splash-specific. Result: same quality,
+  about 30% less wall time on the graded set (hard 4.4 vs 6.5 min, vision 1.3 vs 2.4, long 1.6 vs 2.3, chat 1.6 vs
+  1.9), prefill ~50% faster, ~16 GB less wired. Splash is a real candidate for production; not switched yet (needs
+  a plan: service, pinning, router and task-model IDs, monitor, tool calls). Splash, the draft and the link were
+  removed afterwards; Qwen4 on mlx-serve came back with Open WebUI up throughout.
 - Open WebUI, Auto (Qwen4) model, Builtin Tools trimmed from all 17 groups to 8 (Time & Calculation, Ask User,
   Memory, Chat History, Notes, Knowledge Base, Web Search, Automations). Why: Qwen4 looped on `manage_artifact`
   (Artifacts) with bad arguments in the chat that stalled; each request carried ~16 KB of tool definitions; Tool and
