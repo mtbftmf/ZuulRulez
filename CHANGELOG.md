@@ -3,6 +3,11 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2027-01-01
+- Splash idle memory, live, a few minutes after the switch: `/status` `memory_actual` 41.8 GB (peak 41.8), pressure
+  normal; `top` 45G wired, 902M compressor, no swap (the 119G "used" is mostly file cache). Why: the last open
+  number from the switch. Result: about 15 GB less wired than mlx-serve 26.12.6's ~60G idle; HANDOFF section 2 and
+  the system profile updated. The Open WebUI memories (applied the same day, backup taken) still say 43.6 GB
+  loaded, which is close enough to leave.
 - Qwen4 now runs on Splash 1.9.3; mlx-serve 26.12.6 stays installed, pinned and disabled as the fallback. Done on
   the Studio with `brew install incoai/tap/splash` and `llm-stack.py engine splash`: the DFlash2 draft (791 MB)
   downloaded once, mlx-serve stopped, Splash served `qwen4-35b-a3b` about 25 s after loading, and the thinking check

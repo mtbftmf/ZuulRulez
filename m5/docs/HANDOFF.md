@@ -52,8 +52,9 @@ anyway. Metrics: `/status` (JSON) and `/metrics` (Prometheus); there is no `/met
 back, runs with `--ctx-size 196608 --mtp --max-concurrent 2 --metrics`. `iogpu.wired_limit_mb` is 114688 on
 purpose, set at boot by `com.user.m5-wired-limit`. It is a ceiling, not reserved memory.
 
-**Memory.** On Splash 1.9.3 the full trial measured 43.6 GB wired with the model loaded; the live idle figure is not
-recorded yet (`curl -s 127.0.0.1:11234/status`, `memory_actual`, plus `top`). The mlx-serve history below stays for
+**Memory.** On Splash 1.9.3, idle a few minutes after the switch (Jan 1): `/status` `memory_actual` 41.8 GB (peak
+41.8), memory pressure normal; `top` 45G wired, 902M compressor, no swap. The 119G "used" is mostly file cache, not
+the model. That is about 15 GB less wired than mlx-serve 26.12.6 (~60G), so more room for KV and other work. The mlx-serve history below stays for
 the fallback. **On mlx-serve, memory at idle is the whole pack.** On 26.12.6 the server holds all weights resident from start: Dec 26, 3 minutes
 after a reboot, `/metrics.json` showed `weights_live_bytes` 60.1 GB, `live_kv_bytes` 0, `mlx_cache_bytes` 0,
 `hot_cache_bytes` 0.13 GB; `top` showed mlx-serve at 56G and PhysMem 60G wired, no swap, one model server, nothing
@@ -278,7 +279,7 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
      `mlx-serve-bin-macos-arm64.tar.gz` into `~/llm-trial` and pass `SERVE_BIN` (plus `TRIAL_MLX_GGUF=1` for the MLX
      path) to `model-trial.sh`.
 
-4. Qwen4 moved to Splash on Jan 1 (done; section 2). Left: record the live idle memory on Splash; retest the
+4. Qwen4 moved to Splash on Jan 1 (done; section 2; idle memory recorded). Left: retest the
    ~116K loop on Splash with `TRIAL_TESTS=only` when a release mentions long-context repetition; decide later whether
    to retire mlx-serve (then `brew uninstall`, remove its plist, and drop `engine mlx-serve`).
 
