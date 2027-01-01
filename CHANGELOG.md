@@ -4,6 +4,18 @@ All notable changes to the Mac Studio System Monitor are listed here,
 newest first. Format: `YYYY-MM-DD — what changed, why, measured result`.
 
 ---
+## 2027-01-01 (Splash rates)
+- Splash reader measured on the wrong clock. The first version divided each request's token delta by the time
+  between polls; `/status` snapshots do not line up with poll times, so one ~170 tok/s reply read 195, then 145,
+  and set a q4 peak of 235. Now: rates are Δ`generated_tokens` over Δ`age_ms` of the same request (the engine's
+  clock); live t/s sums requests decoding now; decode t/s (graph and peak) is one request's whole observed decode
+  span, published when it finishes, only if it ran alone and for at least 2 s. `/status` is polled every second on
+  Splash (a 9 s reply was seen once or twice at 5 s). The TPS graph scale goes from 150 to 200 tok/s, as Splash runs
+  above 150. Why: a live check after the switch (11:40). Result: compiled; a simulated 170 tok/s engine with 0-2 s
+  stale snapshots and a jittery poll clock reads 170 live and 170 decode, two overlapping requests read 340 live
+  and set no decode rate, a 1.3 s reply sets none. The stored q4 peak (235) has to be purged with the monitor
+  stopped.
+
 ## 2027-01-01
 - Qwen4 row reads Splash as well as mlx-serve. New engine file `~/.config/macllm-stack/engine` (`mlx-serve`, the
   default, or `splash`; written by MacLLM's `llm-stack.py engine`). Splash has no `/metrics.json`; `/status` lists

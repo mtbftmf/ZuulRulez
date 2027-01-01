@@ -51,7 +51,7 @@ _load_env_file()
 
 UPDATE_MS       = 5000
 PM_INTERVAL     = 5
-TPS_GRAPH_SCALE = 150.0     # 150 t/s = 100% of graph (mlx-serve: g4 ~142, fls ~93, q4 8-bit ~135)
+TPS_GRAPH_SCALE = 200.0     # 200 t/s = 100% of graph (q4 on Splash ~170; mlx-serve: g4 ~142, fls ~93, q4 ~143)
 WIN_WIDTH       = 360
 WIN_HEIGHT      = 455       # 12 stat rows + taller graph
 STATS_HEIGHT    = 290
@@ -348,13 +348,21 @@ def _record_solo_rate(key, st, tps, d_out, d_cnt, now):
         _prune_history(_tps_history, now)
 
 
+SPLASH_MIN_SPAN_S = 2.0   # a finished request's observed decode span must be at least this long to count
+SPLASH_POLL_INTERVAL = 1  # seconds; /status is one local JSON read, and a 9 s reply needs several sightings
+
+
 def _splash_poll_one(key, base_url, prev, now):
     """One poll of a Splash server (GET /status). Splash has no /metrics.json; /status lists each active
-    request with its phase and generated_tokens, which advance per token. So:
-      decode t/s = Δgenerated_tokens / Δt of the one request that was decoding at both polls (a solo
-                   stream, the same rule as mlx-serve's per-stream rate), with the usual peak guards;
-      live t/s   = Δgenerated_tokens summed over requests decoding at both polls, / Δt; n= their count.
-    A request in prefill, or one that started or ended between polls, adds nothing."""
+    request with its phase, generated_tokens and age_ms. Rates are taken on the ENGINE's clock, Δgenerated_tokens
+    over Δage_ms of the same request, never on the poll clock: the first version (Jan 1) divided by the time
+    between polls and read 195 then 145 on one ~170 tok/s reply, and set a 235 peak.
+      live t/s   = Σ Δgenerated/Δage over requests decoding at both polls (box aggregate); n= their count.
+                   Shown while requests run, like mlx-serve's live rate.
+      decode t/s = one request's whole observed decode span, published when it finishes: (last - first
+                   generated) / (last - first age), only if it was the only request at every poll and the span
+                   is at least SPLASH_MIN_SPAN_S. This is what feeds the graph and the peak guards.
+    Without age_ms (an older Splash) the poll clock is used instead."""
     st = _state.setdefault("mlx", {}).setdefault(key, {})
     status = _mlx_fetch_json(f"{base_url}/status")
     if status is None:
@@ -364,17 +372,34 @@ def _splash_poll_one(key, base_url, prev, now):
     now = time.time()
     st["up"] = True
     active = status.get("active_requests") or []
-    dec = {r.get("id"): int(r.get("generated_tokens") or 0) for r in active if r.get("phase") == "decode"}
     st["running"] = len(active)
-    if prev and prev.get("dec") is not None:
-        dt = now - prev["ts"]
-        common = [i for i in dec if i in prev["dec"]]
-        deltas = [dec[i] - prev["dec"][i] for i in common if dec[i] > prev["dec"][i]]
-        if dt > 0 and deltas:
-            st["live_tps"], st["live_ts"], st["live_streams"] = sum(deltas) / dt, now, len(deltas)
-            if len(active) == 1 and len(prev.get("ids") or []) == 1 and len(common) == 1:
-                _record_solo_rate(key, st, deltas[0] / dt, deltas[0], 0, now)
-    return {"dec": dec, "ids": [r.get("id") for r in active], "ts": now}
+    track = dict(prev.get("track") or {})   # id -> {gen0, t0, gen, t, solo}
+    seen = set()
+    live, streams = 0.0, 0
+    for r in active:
+        rid = r.get("id")
+        if rid is None or r.get("phase") != "decode":
+            continue
+        seen.add(rid)
+        gen = int(r.get("generated_tokens") or 0)
+        t = float(r["age_ms"]) / 1000.0 if r.get("age_ms") is not None else now
+        tr = track.get(rid)
+        if tr is None:
+            track[rid] = {"gen0": gen, "t0": t, "gen": gen, "t": t, "solo": len(active) == 1}
+            continue
+        dgen, dt = gen - tr["gen"], t - tr["t"]
+        if dgen > 0 and dt > 0:
+            live += dgen / dt
+            streams += 1
+        tr.update(gen=gen, t=t, solo=tr["solo"] and len(active) == 1)
+    if streams:
+        st["live_tps"], st["live_ts"], st["live_streams"] = live, now, streams
+    for rid in [i for i in track if i not in seen]:   # finished (or left decode): publish its whole span
+        tr = track.pop(rid)
+        d_out, span = tr["gen"] - tr["gen0"], tr["t"] - tr["t0"]
+        if tr["solo"] and d_out > 0 and span >= SPLASH_MIN_SPAN_S:
+            _record_solo_rate(key, st, d_out / span, d_out, 0, now)
+    return {"track": track, "ts": now}
 
 
 def _mlx_poll_one(key, base_url, prev, now):
@@ -453,7 +478,7 @@ def _mlx_metrics_loop():
             except Exception as e:
                 log.warning("mlx poll %s error: %s", key, e)
                 prev[key] = {}
-        time.sleep(MLX_POLL_INTERVAL)
+        time.sleep(SPLASH_POLL_INTERVAL if BOOT_ENGINE == "splash" else MLX_POLL_INTERVAL)
 
 
 def get_model_display(key, compact=False):
@@ -936,13 +961,13 @@ canvas { background:#0a0a0f;border:1px solid #ff6eb4;width:100%;height:160px;dis
     <span><span class="dot" style="background:#3a4450"></span>GPU</span>
     <span><span class="dot" style="background:#3a4450"></span>MEM Δ</span>
     <span><span class="dot" style="background:#5064b4"></span>T/W ÷10</span>
-    <span><span class="dot" style="background:#e57ce5"></span>TPS ÷150</span>
+    <span><span class="dot" style="background:#e57ce5"></span>TPS ÷200</span>
     <span><span class="dot" style="background:#8a6d1f"></span>⚡ ÷100W</span>
   </div>
 </div>
 <div class="updated" id="updated">Updated: …</div>
 <script>
-const WS=36000,PAD=30,ES=10,TS=150,PS=100000,ROWS="{{ rows_sig }}";
+const WS=36000,PAD=30,ES=10,TS=200,PS=100000,ROWS="{{ rows_sig }}";
 function drawGraph(mem,gpu,swp,eff,tps,pwr){
   const cv=document.getElementById('graph'),ctx=cv.getContext('2d');
   cv.width=cv.offsetWidth;cv.height=160;
