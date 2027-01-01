@@ -162,6 +162,7 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 
 - Pack: `~/bin/llm-stack.py pack 8bit` (default: `ddalcu/Qwen4-35B-A3B-MLX-Serve-8bit`, 57 GB, 8-bit everywhere with an 8-bit MTP head) or `pack 4bit` (`unsloth/Qwen4-35B-A3B-MLX-4bit`, 33 GB, experts 4/5-bit, the rest 8-bit; deleted from the Studio Dec 10, so switching to it means downloading it again). Both link as `~/.mlx-serve/models/qwen4-35b-a3b`, so the model ID, router and personas stay the same; a running Qwen4 restarts on the new pack. Dec 6, same evals, 8bit vs 4bit: decode 135 vs 115 tok/s (the 4-bit repo had no MTP head yet, so 115 is plain decode), base 20/20 vs 19/20, hard 33/36 vs 31/36, 12-turn chat 31/36 vs 27/36, 110K code 8/9 vs 7/9, vision 35/39 vs 36/39; ~11 GB more wired.
 - The mode is in `~/.config/macllm-stack/mode`; `flash-up.sh` (also at login), `flash-down.sh`, `mlx-upgrade.sh`, `m5-health.sh` and `install.sh --launchd` follow it. The other mode's agents are `launchctl disable`d, so a reboot keeps the mode.
+- Engine: `~/bin/llm-stack.py engine splash` or `engine mlx-serve` picks the server that runs Qwen4 (`~/.config/macllm-stack/engine`, default mlx-serve). Splash (`brew install incoai/tap/splash`, pinned) runs as `com.$USER.splash-qwen4` from `m5/launchd/qwen4/splash-qwen4.plist.template`: the same pack, `:11234` and model ID (`--served-model-name qwen4-35b-a3b --announce-served-name`), Inco's DFlash2 draft in `~/.splash/drafts/`, 192K, 2 at once, `--default-reasoning-effort none` (a request with no thinking setting does not think). Open WebUI needs no change. The switch stops one agent, starts the other, runs the thinking check and goes back by itself if the new one fails; the idle engine stays installed and disabled. Then run `llm-compat.py` (0 FAIL expected). `flash-up.sh`, `flash-down.sh`, `m5-health.sh`, `m5-report.sh`, `log-trim.sh` and the System Monitor follow the engine. Upgrade Splash with `splash-upgrade.sh` (the `mlx-upgrade.sh` steps, then `llm-compat.py`); each upgrade script refuses to stop the engine that is not its own.
 - Open WebUI changes need `OWUI_TOKEN`, an API key from an admin account: turn on API Keys in Settings → Authentication, create one in Settings → Profile, copy it, then in Terminal `export OWUI_TOKEN="$(pbpaste)" && pbcopy </dev/null`. The older `copy(localStorage.token)` no longer works: Open WebUI 0.14 deletes that entry at sign-in. `--no-owui` switches the servers only.
 - Saved classic values (router valves, task model) and the replaced router code live in `~/.config/macllm-stack/`.
 - First run: the pack is moved from `~/llm-trial` (left by `model-trial.sh` with `KEEP=1`) to `~/.mlx-serve/packs/` and linked as `~/.mlx-serve/models/qwen4-35b-a3b`, or downloaded there if it is gone.
@@ -172,7 +173,7 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 | Task | Command |
 | --- | --- |
 | Which mode, which servers | `~/bin/llm-stack.py status` |
-| Switch mode / Qwen4 pack | `~/bin/llm-stack.py qwen4` or `classic` (needs `OWUI_TOKEN`; `--dry-run` first); `llm-stack.py pack 8bit` or `4bit` |
+| Switch mode / Qwen4 pack / engine | `~/bin/llm-stack.py qwen4` or `classic` (needs `OWUI_TOKEN`; `--dry-run` first); `llm-stack.py pack 8bit` or `4bit`; `llm-stack.py engine splash` or `mlx-serve` (no token needed) |
 | Start / reload the models | `~/bin/flash-up.sh` (the current mode's mlx-serve agents, warm-up, checks) |
 | Stop everything | `~/bin/flash-down.sh` (`STOP_MLX=0` keeps Flash, `STOP_GEMMA=0` keeps Gemma) |
 | Is the model up? | `curl -s http://127.0.0.1:11234/health` (Qwen4 or Flash); classic Gemma `:11235/health` |
@@ -182,6 +183,7 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 | Metrics (tok/s, memory, TTFT) | `curl -s http://127.0.0.1:11234/metrics.json` (Flash), `:11235/metrics.json` (Gemma) |
 | Upgrade Open WebUI (with backup and rollback) | `~/bin/owui-upgrade.sh` |
 | Upgrade mlx-serve (stop, upgrade, restart, re-pin; rollback by version) | `~/bin/mlx-upgrade.sh --check`, then `~/bin/mlx-upgrade.sh`; roll back by version, e.g. `~/bin/mlx-upgrade.sh 26.10.3` |
+| Upgrade Splash (same steps, then `llm-compat.py`) | `~/bin/splash-upgrade.sh --check`, then `~/bin/splash-upgrade.sh`; roll back by version, e.g. `~/bin/splash-upgrade.sh 1.9.3`. Only while Qwen4 runs on Splash |
 | Check every component for updates (read-only, installs nothing) | `~/bin/llm-updates.py`; `--install-weekly` runs it Mondays 09:00 with a notification |
 | Upgrade Caddy (HTTPS test before and after, firewall entry) | `~/bin/caddy-upgrade.sh` |
 | Benchmark (finds the server that serves the model) | `python3 ~/bin/llm-bench.py --model qwen4-35b-a3b` (classic: `flash-next`). `--model` is the model ID, not a version: an unknown ID falls back to `:11235` and fails |
@@ -217,7 +219,7 @@ Token caps (v1.3.2): Auto builds its own request to the model server, so persona
 | Path | Contents |
 | --- | --- |
 | `m5/bin/` | Scripts linked into `~/bin` by `install.sh` |
-| `m5/launchd/qwen4/` | Qwen4 server template, rendered and loaded only by `llm-stack.py qwen4` (a subfolder, so `install.sh --launchd` never loads it beside Flash) |
+| `m5/launchd/qwen4/` | Qwen4 server templates (mlx-serve and Splash), rendered and loaded only by `llm-stack.py qwen4` and `engine` (a subfolder, so `install.sh --launchd` never loads them beside Flash) |
 | `m5/launchd/` | LaunchAgent templates rendered by `install.sh --launchd`: `com.$USER.flash-up` (login script), `com.$USER.mlx-serve` (Flash server), `com.$USER.mlx-serve-gemma` (Gemma server), `com.$USER.m5-health-watch` (runs `m5-health-watch.sh` every 15 min, which also runs `m5-drift.sh`; logs only when a problem appears or clears), `com.$USER.m5-airplay-log` (runs `m5-airplay-log.sh` every minute; logs connections to the AirPlay Receiver ports) |
 | `m5/openwebui/` | Open WebUI functions (router, filter) |
 | `m5/config/` | Env templates; copy to `~/.config/` and fill in (never commit the filled-in file) |

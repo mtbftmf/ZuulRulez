@@ -19,13 +19,16 @@
 # A version other than the tap's stable is installed from the anchor commit's formula: the tap file is
 # checked out at that commit, reinstalled, and restored to HEAD (also via the EXIT trap).
 # Logs (mlx-serve --help before/after, every brew line): ~/Library/Logs/mlx-upgrade/.
+# The same steps upgrade Splash: splash-upgrade.sh runs this with UPGRADE_FORMULA=incoai/tap/splash. In qwen4 mode
+# only the engine in ~/.config/macllm-stack/engine is running; upgrading the other one (the idle fallback) is
+# refused except --check: switch to it first with llm-stack.py engine.
 # Overrides go in ~/.config/macllm.env (see env.example). Per run: NO_UPDATE=1 skips brew update (--check
 # otherwise fast-forwards the tap), PIN_AFTER=0 leaves an unpinned formula unpinned.
 set -euo pipefail
 [[ -f "$HOME/.config/macllm.env" ]] && source "$HOME/.config/macllm.env"
 
 # ---------- CONFIG ----------
-FORMULA="${MLX_UPGRADE_FORMULA:-ddalcu/mlx-serve/mlx-serve}"   # full name: the tap also ships a cask
+FORMULA="${UPGRADE_FORMULA:-${MLX_UPGRADE_FORMULA:-ddalcu/mlx-serve/mlx-serve}}"   # full name: the tap also ships a cask
 KEG_NAME="${FORMULA##*/}"
 FLASH_LABEL="${MLX_LABEL:-com.$USER.mlx-serve}"
 GEMMA_LABEL="${GEMMA_LABEL:-com.$USER.mlx-serve-gemma}"
@@ -33,13 +36,22 @@ AGENT_DIR="${MLX_UPGRADE_AGENT_DIR:-$HOME/Library/LaunchAgents}"
 FLASH_UP="${MLX_UPGRADE_FLASH_UP:-$HOME/bin/flash-up.sh}"
 REPO="${MLX_UPGRADE_REPO:-$HOME/ZuulRulez}"
 STOP_WAIT="${MLX_UPGRADE_STOP_WAIT:-90}"      # seconds per agent; Flash can take ~1 min to unload
-LOG_DIR="${MLX_UPGRADE_LOG_DIR:-$HOME/Library/Logs/mlx-upgrade}"
+LOG_DIR="${UPGRADE_LOG_DIR:-${MLX_UPGRADE_LOG_DIR:-$HOME/Library/Logs/mlx-upgrade}}"
 # ----------------------------
 
 DOM="gui/$(id -u)"
 LABELS=("$FLASH_LABEL" "$GEMMA_LABEL")
-# qwen4 stack mode (llm-stack.py): one agent, Qwen4 on :11234; flash-up.sh starts it
-if [[ "$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null)" == qwen4 ]]; then LABELS=("com.$USER.mlx-serve-qwen4"); fi
+# qwen4 stack mode (llm-stack.py): one agent, Qwen4 on :11234, from the engine file; flash-up.sh starts it
+STACK_MODE="$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null || true)"
+STACK_ENGINE="$(cat "$HOME/.config/macllm-stack/engine" 2>/dev/null || true)"; STACK_ENGINE="${STACK_ENGINE:-mlx-serve}"
+SERVING=1   # does this formula serve the current stack?
+if [[ "$KEG_NAME" == splash ]]; then
+  LABELS=("com.$USER.splash-qwen4")
+  [[ "$STACK_MODE" == qwen4 && "$STACK_ENGINE" == splash ]] || SERVING=0
+elif [[ "$STACK_MODE" == qwen4 ]]; then
+  LABELS=("com.$USER.mlx-serve-qwen4")
+  [[ "$STACK_ENGINE" != splash ]] || SERVING=0
+fi
 MODE="upgrade"; TARGET=""
 case "${1:-}" in
   --check) MODE="check" ;;
@@ -51,6 +63,9 @@ esac
 
 die()   { echo "error: $*" >&2; exit 1; }
 say()   { echo "→ $*"; }
+if [[ $SERVING == 0 && "$MODE" != check ]]; then
+  die "$KEG_NAME is not serving Qwen4 (stack mode ${STACK_MODE:-classic}, engine $STACK_ENGINE), so this run would stop the wrong server. --check works; to upgrade it, switch first: llm-stack.py engine $KEG_NAME"
+fi
 tilde() { local s="$1" t='~'; echo "${s//"$HOME"/$t}"; }   # never print /Users/<name>
 export HOMEBREW_NO_AUTO_UPDATE=1                     # only the explicit brew update below touches the tap
 export HOMEBREW_NO_INSTALL_CLEANUP=1                 # keep the old keg for rollback
@@ -62,7 +77,7 @@ if [[ -n "${MLX_UPGRADE_TAP_DIR:-}" ]]; then TAP_DIR="$MLX_UPGRADE_TAP_DIR"; els
   TAP_USER="${FORMULA%%/*}"; TAP_REPO="${FORMULA#*/}"; TAP_REPO="${TAP_REPO%%/*}"
   TAP_DIR="$(brew --repository)/Library/Taps/$TAP_USER/homebrew-$TAP_REPO"   # ddalcu/mlx-serve -> ddalcu/homebrew-mlx-serve
 fi
-SERVE_BIN="$(brew --prefix)/opt/$KEG_NAME/bin/mlx-serve"   # follows the re-link; never the bare name on PATH
+SERVE_BIN="$(brew --prefix)/opt/$KEG_NAME/bin/$KEG_NAME"   # mlx-serve or splash; follows the re-link, never PATH
 TAP_FILE="Formula/$KEG_NAME.rb"
 [[ -f "$TAP_DIR/$TAP_FILE" ]] || die "tap formula not found: $(tilde "$TAP_DIR/$TAP_FILE")"
 mkdir -p "$LOG_DIR"
@@ -115,7 +130,8 @@ install_kind() {
 }
 
 capture_help() {   # capture_help VERSION: save --help, or a marker when the binary is missing
-  if [[ -x "$SERVE_BIN" ]]; then "$SERVE_BIN" --help >"$LOG_DIR/help-$1.txt" 2>&1 || true
+  local sub=(); [[ "$KEG_NAME" == splash ]] && sub=(serve)   # Splash's server flags live under "serve"
+  if [[ -x "$SERVE_BIN" ]]; then "$SERVE_BIN" ${sub[@]+"${sub[@]}"} --help >"$LOG_DIR/help-$1.txt" 2>&1 || true
   else echo "NOT CAPTURED: $SERVE_BIN missing" >"$LOG_DIR/help-$1.txt"; fi
 }
 
@@ -193,7 +209,7 @@ capture_help "$INSTALLED"
 OLD_PIDS=()   # indexed like LABELS (no associative arrays: macOS ships bash 3.2)
 for i in "${!LABELS[@]}"; do OLD_PIDS[$i]="$(agent_pid "${LABELS[$i]}")"; done
 
-say "Stopping Flash and Gemma (the models unload; up to ${STOP_WAIT}s each)"
+say "Stopping ${LABELS[*]} (the models unload; up to ${STOP_WAIT}s each)"
 for i in "${!LABELS[@]}"; do
   l="${LABELS[$i]}"
   if loaded "$l"; then
@@ -234,15 +250,16 @@ NEW="$(linked_version)"
 echo "  now on $NEW"
 capture_help "$NEW"
 
-say "Starting Flash and Gemma with $(tilde "$FLASH_UP") (Open WebUI untouched)"
+say "Starting the model server(s) with $(tilde "$FLASH_UP") (Open WebUI untouched)"
 if ! OWUI_LABEL= "$FLASH_UP" 2>&1 | tee -a "$LOG" | sed 's/^/  /'; then
   echo
   echo "The servers did not come up on $NEW."
-  echo "Logs:      ~/.mlx-serve/logs/mlx-serve-11234.log, ~/.mlx-serve/logs/mlx-serve-11235.log"
+  if [[ "$KEG_NAME" == splash ]]; then echo "Logs:      ~/Library/Logs/splash-qwen4.log"
+  else echo "Logs:      ~/.mlx-serve/logs/mlx-serve-11234.log, ~/.mlx-serve/logs/mlx-serve-11235.log"; fi
   echo "Flag diff: diff $(tilde "$LOG_DIR/help-$INSTALLED.txt") $(tilde "$LOG_DIR/help-$NEW.txt")"
   echo "Roll back: $(basename "$0") $INSTALLED   (re-fetches; see --check for bottle or source build)"
   echo "Emergency, unsupported, instant (old keg is still on disk):"
-  echo "  ln -sfn $(brew --prefix)/Cellar/$KEG_NAME/$INSTALLED/bin/mlx-serve $(brew --prefix)/bin/mlx-serve && OWUI_LABEL= $(tilde "$FLASH_UP")"
+  echo "  ln -sfn $(brew --prefix)/Cellar/$KEG_NAME/$INSTALLED/bin/$KEG_NAME $(brew --prefix)/bin/$KEG_NAME && OWUI_LABEL= $(tilde "$FLASH_UP")"
   exit 1
 fi
 
@@ -255,9 +272,9 @@ for i in "${!LABELS[@]}"; do
 done
 
 if grep -q '^NOT CAPTURED' "$LOG_DIR/help-$INSTALLED.txt" "$LOG_DIR/help-$NEW.txt"; then
-  echo "  note: mlx-serve --help was not captured for one version, so flag changes were not compared"
+  echo "  note: $KEG_NAME --help was not captured for one version, so flag changes were not compared"
 elif ! diff -q "$LOG_DIR/help-$INSTALLED.txt" "$LOG_DIR/help-$NEW.txt" >/dev/null 2>&1; then
-  echo "  note: mlx-serve --help changed; see: diff $(tilde "$LOG_DIR/help-$INSTALLED.txt") $(tilde "$LOG_DIR/help-$NEW.txt")"
+  echo "  note: $KEG_NAME --help changed; see: diff $(tilde "$LOG_DIR/help-$INSTALLED.txt") $(tilde "$LOG_DIR/help-$NEW.txt")"
 fi
-echo "✓ mlx-serve $INSTALLED -> $NEW, both servers up. Roll back with: $(basename "$0") $INSTALLED"
-echo "  Next: llm-bench.py (solo, Flash and Gemma), llm-compare.py run --label mlx-$NEW, then the docs and owui-memories.py."
+echo "✓ $KEG_NAME $INSTALLED -> $NEW, server(s) up. Roll back with: $(basename "$0") $INSTALLED"
+echo "  Next: llm-compat.py (expect 0 FAIL), llm-bench.py, llm-compare.py run --label $KEG_NAME-$NEW, then the docs and owui-memories.py."

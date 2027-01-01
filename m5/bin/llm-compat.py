@@ -19,7 +19,7 @@ Each check prints PASS, FAIL or INFO with what it saw. What the stack depends on
   streaming     SSE deltas, reasoning in a separate field, usage with stream_options.include_usage
   max_tokens    honoured (the router's caps)
   parallel      two requests at once both finish (--max-concurrent 2 in production)
-  endpoints     /health and /metrics.json, which m5-health.sh and the System Monitor read
+  endpoints     /health, /metrics.json (mlx-serve) and /status (Splash), which m5-report.sh and the System Monitor read
 Exit code 1 if any check FAILs.
 """
 import argparse, base64, json, struct, sys, threading, time, urllib.error, urllib.request, zlib
@@ -222,7 +222,7 @@ def main():
         out("PASS" if all(res) and len(res) == 2 else "FAIL", "two requests at once", f"{res} in {time.time() - t0:.1f} s")
     check("two requests at once", parallel)
 
-    for path in ("/health", "/metrics.json", "/metrics"):
+    for path in ("/health", "/metrics.json", "/metrics", "/status"):
         try:
             with urllib.request.urlopen(base + path, timeout=5) as r:
                 out("INFO", f"GET {path}", f"{r.status} {r.headers.get('Content-Type', '')[:30]}")

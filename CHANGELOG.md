@@ -2,17 +2,25 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
-## 2026-12-29
-- New `m5/bin/ecc-rate` and `m5/bin/ecc-log`: per-boot ECC reporting from `vm.vm_ecc_corrected_count` and
-  `vm.vm_ecc_uncorrected_count`, logging epoch, boot epoch, corrected and uncorrected to `~/ecc.log`. `ecc-rate`
-  prints a boot-to-boot table plus a since-boot footer and flags any nonzero uncorrected count. Why: a raw
-  `sysctl` read gave no context, and a rate computed across a reboot printed a negative rate and a bogus 3.1/hr
-  window once a reset landed above the stale pre-reboot value. Result: the Dec 8 boot reads 218.0/hr over 49.6 h
-  and the Dec 26 boot 104.6/hr over 68.4 h, both with 0 uncorrected; rates track DRAM traffic (0/hr idle, ~372/hr
-  under sustained inference), so the box is healthy. The counters proved boot-bounded, not lifetime, across three
-  boots (Dec 15, Dec 26). `~/ecc.log` and the baseline LaunchAgent are deliberately not committed: the log is
-  machine data and the plist hard-codes `/Users/ewagner`.
 ## 2027-01-01
+- Qwen4 engine switch, mlx-serve or Splash, not run yet. New `llm-stack.py engine splash|mlx-serve` and
+  `~/.config/macllm-stack/engine` (default mlx-serve). Splash runs as `com.$USER.splash-qwen4`
+  (`m5/launchd/qwen4/splash-qwen4.plist.template`): the same pack link, `:11234`, `local/qwen4-35b-a3b` with
+  `--served-model-name qwen4-35b-a3b --announce-served-name` (the alias that failed llm-compat), Inco's DFlash2
+  draft in `~/.splash/drafts/` (downloaded once, so a start never fetches), `--max-context 192K`,
+  `--max-concurrent-requests 2`, `--idle-release off`, `--default-reasoning-effort none`, ThrottleInterval 30 and
+  ExitTimeOut 45 (Splash's launchd advice). The switch checks the binary (and pins it), pack and draft before it
+  stops anything, stops and disables the old agent, starts the new one, warms it and runs the thinking check; if
+  the model does not come up or the check fails it starts the old engine again. `qwen4`, `pack`, `classic` and
+  `status` follow the engine. `flash-up.sh`, `flash-down.sh`, `m5-health.sh`, `m5-report.sh` (Splash `/status`
+  instead of `/metrics.json`), `log-trim.sh` and `llm-compat.py` (`/status` as INFO) follow it too.
+  `mlx-upgrade.sh` takes `UPGRADE_FORMULA`, and refuses, except `--check`, to upgrade the engine that is not
+  serving; new `splash-upgrade.sh` runs it for `incoai/tap/splash` and then `llm-compat.py`. The System Monitor
+  reads Splash in its own patch (M-ProcessorSystemMonitor). Why: Splash 1.9.3 scored the same 126/140 with ~30%
+  less wall time, ~50% faster prefill and ~16 GB less wired; llm-compat passed everything but the alias. The user
+  keeps mlx-serve installed as the fallback. Result: switch, switch back and the failed-start rollback checked
+  with a stand-in launchctl and server; shell syntax checked (bash, zsh). Also: the Dec 29 entry sat above this
+  date and is moved below it, with its home path taken out.
 - New `llm-compat.py` and `model-trial.sh TRIAL_TESTS=compat`: a read-only check that a model server does what the
   stack relies on (the model id and the `qwen4-35b-a3b` alias used by the router, task model and personas; thinking
   off and on through chat_template_kwargs and the default with neither; effort low/high/xhigh; tool calls streamed
@@ -68,6 +76,16 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   showing thinking=false. The same chat also had tool calls failing on arguments (`manage_artifact() missing ...
   'method'`, `Operation 0: Field required`); separate, not changed here.
 
+## 2026-12-29
+- New `m5/bin/ecc-rate` and `m5/bin/ecc-log`: per-boot ECC reporting from `vm.vm_ecc_corrected_count` and
+  `vm.vm_ecc_uncorrected_count`, logging epoch, boot epoch, corrected and uncorrected to `~/ecc.log`. `ecc-rate`
+  prints a boot-to-boot table plus a since-boot footer and flags any nonzero uncorrected count. Why: a raw
+  `sysctl` read gave no context, and a rate computed across a reboot printed a negative rate and a bogus 3.1/hr
+  window once a reset landed above the stale pre-reboot value. Result: the Dec 8 boot reads 218.0/hr over 49.6 h
+  and the Dec 26 boot 104.6/hr over 68.4 h, both with 0 uncorrected; rates track DRAM traffic (0/hr idle, ~372/hr
+  under sustained inference), so the box is healthy. The counters proved boot-bounded, not lifetime, across three
+  boots (Dec 15, Dec 26). `~/ecc.log` and the baseline LaunchAgent are deliberately not committed: the log is
+  machine data and the plist hard-codes the home path.
 ## 2026-12-28
 - HANDOFF.md section 3a: Splash results, the corrected ~116K loop tally (Splash 3/18, mlx-serve 1/15, p = 0.61),
   the Dec 28 sampling table, and the candidates tried and not adopted. Why: the handoff had no record of the engine

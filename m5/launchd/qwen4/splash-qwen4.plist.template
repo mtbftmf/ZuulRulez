@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Qwen4-35B-A3B on Splash (incoai, brew incoai/tap/splash), the same pack, port and model ID as
+     mlx-serve-qwen4. Rendered and loaded by m5/bin/llm-stack.py engine splash (or qwen4 with the engine file at
+     splash), never by install.sh. Only one of the two Qwen4 agents is loaded at a time: both use :11234.
+       local/qwen4-35b-a3b + the alias        /v1/models lists qwen4-35b-a3b first and responses name it, so
+                                              the router, task model and personas need nothing
+       draft                                  Inco's DFlash2 (incoai/Qwen4-35B-A3B-DFlash2), a local copy, so a
+                                              start never downloads
+       default effort none                    a request without a thinking setting does not think (mlx-serve's
+                                              default thinks at high); Auto, personas and the task model set it
+       192K, 2 at once, idle release off      as mlx-serve: the model stays loaded
+     Splash wants a ThrottleInterval under KeepAlive and 30 s to stop (docs: server.md). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.__USER__.splash-qwen4</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/splash</string>
+    <string>serve</string>
+    <string>--model</string><string>local/qwen4-35b-a3b</string>
+    <string>--model-dir</string><string>__HOME__/.mlx-serve/models/qwen4-35b-a3b</string>
+    <string>--draft-model</string><string>__HOME__/.splash/drafts/Qwen4-35B-A3B-DFlash2</string>
+    <string>--host</string><string>127.0.0.1</string>
+    <string>--port</string><string>11234</string>
+    <string>--max-context</string><string>192K</string>
+    <string>--max-concurrent-requests</string><string>2</string>
+    <string>--idle-release</string><string>off</string>
+    <string>--served-model-name</string><string>qwen4-35b-a3b</string>
+    <string>--announce-served-name</string>
+    <string>--default-reasoning-effort</string><string>none</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>ExitTimeOut</key><integer>45</integer>
+  <key>StandardOutPath</key><string>__HOME__/Library/Logs/splash-qwen4.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/Library/Logs/splash-qwen4.log</string>
+</dict>
+</plist>

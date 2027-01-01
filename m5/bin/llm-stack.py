@@ -16,6 +16,11 @@ Python 3 stdlib only.
   ~/bin/llm-stack.py pack 8bit        # which Qwen4 pack qwen4 mode serves: 8bit (ddalcu, 57 GB, default) or
                                       # 4bit (unsloth, 33 GB); restarts Qwen4 if it is running. Same model ID,
                                       # so router and personas need nothing
+  ~/bin/llm-stack.py engine splash    # which server runs Qwen4 on :11234: mlx-serve (com.$USER.mlx-serve-qwen4) or
+  ~/bin/llm-stack.py engine mlx-serve #   splash (com.$USER.splash-qwen4, Inco DFlash2 draft, thinking off by default);
+                                      # same pack, port and model ID, so Open WebUI needs nothing. Stops one,
+                                      # starts the other, checks thinking; if the new one does not come up,
+                                      # the old one is started again. The other stays installed, disabled
   ~/bin/llm-stack.py valves           # push this file's Auto Router valves and task model for the current
                                       # mode (qwen4: task model qwen4-tasks, thinking off), switching nothing else
   ~/bin/llm-stack.py connections      # Open WebUI model connection to Gemma's :11235: disabled in qwen4 mode,
@@ -40,7 +45,7 @@ What a switch does, in order:
   5. qwen4: checks that a quick request does not think and a strong one does.
 
 Env: OWUI_URL (http://localhost:8080), OWUI_TOKEN, OWUI_DB (~/open-webui-data/webui.db), ROUTER_FUNCTION_ID (default: the pipe named "Auto Router"),
-QWEN4_WAIT (240 s). Backups and state: ~/.config/macllm-stack/.
+QWEN4_WAIT (240 s). Backups and state: ~/.config/macllm-stack/ (mode, engine, pack).
 """
 import argparse, getpass, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request
 
@@ -57,6 +62,7 @@ FLASH_UP = os.environ.get("LLM_STACK_FLASH_UP", os.path.join(HOME, "bin", "flash
 HF = os.environ.get("HF_BIN") or shutil.which("hf") or shutil.which("huggingface-cli") or "hf"
 
 FLASH, GEMMA, QWEN = f"com.{USER}.mlx-serve", f"com.{USER}.mlx-serve-gemma", f"com.{USER}.mlx-serve-qwen4"
+SPLASH = f"com.{USER}.splash-qwen4"
 FLASH_ID, GEMMA_ID, QWEN_ID = "flash-next", "gemma-4-26b-a4b-it-qat", "qwen4-35b-a3b"
 # Open WebUI's background tasks (titles, tags, follow-ups, search and retrieval query checks) send no thinking
 # setting. Since mlx-serve 26.12.6 a request without one thinks (Qwen4's template default, reasoning_effort high),
@@ -92,8 +98,35 @@ def chosen_pack():
         return name if name in PACKS else "8bit"
     except FileNotFoundError:
         return "8bit"
-TEMPLATE = os.path.join(REPO, "m5", "launchd", "qwen4", "mlx-serve-qwen4.plist.template")
-QWEN_PLIST = os.path.join(AGENTS, f"{QWEN}.plist")
+# Qwen4's server (~/.config/macllm-stack/engine): mlx-serve (the default) or splash. Both agents serve the same
+# pack on :11234 as qwen4-35b-a3b; only one is loaded. flash-up.sh, flash-down.sh, m5-health.sh, m5-report.sh,
+# mlx-upgrade.sh and the monitor read the same file.
+ENGINE_FILE = os.path.join(STATE, "engine")
+ENGINES = {
+    "mlx-serve": {"label": QWEN, "bin": "/opt/homebrew/bin/mlx-serve", "log": "~/Library/Logs/mlx-serve-qwen4.log",
+                  "template": os.path.join(REPO, "m5", "launchd", "qwen4", "mlx-serve-qwen4.plist.template")},
+    "splash": {"label": SPLASH, "bin": "/opt/homebrew/bin/splash", "log": "~/Library/Logs/splash-qwen4.log",
+               "template": os.path.join(REPO, "m5", "launchd", "qwen4", "splash-qwen4.plist.template"),
+               "brew": "incoai/tap/splash"},
+}
+SPLASH_DRAFT_REPO = "incoai/Qwen4-35B-A3B-DFlash2"
+SPLASH_DRAFT = os.path.join(HOME, ".splash", "drafts", "Qwen4-35B-A3B-DFlash2")
+
+
+def read_engine():
+    try:
+        e = open(ENGINE_FILE).read().strip()
+        return e if e in ENGINES else "mlx-serve"
+    except FileNotFoundError:
+        return "mlx-serve"
+
+
+def eng(engine=None):
+    """label, plist path, template and log of an engine (default: the current one)."""
+    e = ENGINES[engine or read_engine()]
+    return e["label"], os.path.join(AGENTS, f"{e['label']}.plist"), e["template"], e["log"]
+
+
 URL = "http://127.0.0.1:11234"
 OWUI_URL = os.environ.get("OWUI_URL", "http://localhost:8080").rstrip("/")
 QWEN_WAIT = int(os.environ.get("QWEN4_WAIT", "240"))
@@ -140,6 +173,14 @@ def read_mode():
         return open(MODE_FILE).read().strip() or "classic"
     except FileNotFoundError:
         return "classic"
+
+
+def write_engine(engine):
+    def w():
+        os.makedirs(STATE, exist_ok=True)
+        with open(ENGINE_FILE, "w") as f:
+            f.write(engine + "\n")
+    act(f"engine file -> {engine} ({tilde(ENGINE_FILE)})", w)
 
 
 def write_mode(mode):
@@ -347,22 +388,46 @@ def ensure_pack(name=None, relink=False):
     act(f"link {tilde(QWEN_LINK)} -> {tilde(pack)} ({name})", link)
 
 
-def ensure_plist():
-    if not os.path.isfile(TEMPLATE):
-        die(f"template missing: {TEMPLATE}")
-    text = open(TEMPLATE).read().replace("__USER__", USER).replace("__HOME__", HOME)
-    if os.path.isfile(QWEN_PLIST) and open(QWEN_PLIST).read() == text:
-        say(f"  plist: {tilde(QWEN_PLIST)} (unchanged)")
+def ensure_plist(engine=None):
+    label, plist, template, _ = eng(engine)
+    if not os.path.isfile(template):
+        die(f"template missing: {template}")
+    text = open(template).read().replace("__USER__", USER).replace("__HOME__", HOME)
+    if os.path.isfile(plist) and open(plist).read() == text:
+        say(f"  plist: {tilde(plist)} (unchanged)")
         return
     def write():
         os.makedirs(AGENTS, exist_ok=True)
-        if os.path.isfile(QWEN_PLIST):
-            shutil.copy(QWEN_PLIST, QWEN_PLIST + time.strftime(".bak-%Y%m%d-%H%M%S"))
-            if loaded(QWEN):
-                lctl("bootout", f"{DOM}/{QWEN}")
-        with open(QWEN_PLIST, "w") as f:
+        if os.path.isfile(plist):
+            shutil.copy(plist, plist + time.strftime(".bak-%Y%m%d-%H%M%S"))
+            if loaded(label):
+                lctl("bootout", f"{DOM}/{label}")
+        with open(plist, "w") as f:
             f.write(text)
-    act(f"write {tilde(QWEN_PLIST)}", write)
+    act(f"write {tilde(plist)}", write)
+
+
+def ensure_engine(engine):
+    """The engine's binary (pinned in brew) and, for Splash, its local DFlash2 draft."""
+    e = ENGINES[engine]
+    if not os.path.exists(e["bin"]):
+        hint = f"brew install {e['brew']} && brew pin {e['brew'].rsplit('/', 1)[-1]}" if "brew" in e else "brew install ddalcu/mlx-serve/mlx-serve"
+        die(f"{e['bin']} not found; install it first: {hint}")
+    if "brew" in e and shutil.which("brew"):
+        keg = e["brew"].rsplit("/", 1)[-1]
+        pinned = subprocess.run(["brew", "list", "--pinned"], capture_output=True, text=True).stdout.split()
+        if keg not in pinned:
+            act(f"brew pin {keg} (upgrades go through splash-upgrade.sh)", subprocess.run, ["brew", "pin", keg])
+    if engine == "splash":
+        if os.path.isfile(os.path.join(SPLASH_DRAFT, "config.json")):
+            say(f"  draft: {tilde(SPLASH_DRAFT)}")
+        else:
+            def dl():
+                os.makedirs(SPLASH_DRAFT, exist_ok=True)
+                env = dict(os.environ, HF_HUB_DISABLE_XET="1")   # Xet failed on Dec 20; plain HTTPS resumes
+                if subprocess.run([HF, "download", SPLASH_DRAFT_REPO, "--local-dir", SPLASH_DRAFT], env=env).returncode != 0:
+                    die(f"download of {SPLASH_DRAFT_REPO} failed; run it again (it resumes). Nothing was stopped")
+            act(f"download {SPLASH_DRAFT_REPO} -> {tilde(SPLASH_DRAFT)}", dl)
 
 
 # ---------------------------------------------------------------- Open WebUI
@@ -649,22 +714,25 @@ def owui_client(args):
 
 def to_qwen4(args):
     say("→ Checks")
-    if not os.path.isfile(TEMPLATE):
-        die(f"template missing: {TEMPLATE}")
+    engine = read_engine()
+    label, plist, template, log = eng(engine)
+    if not os.path.isfile(template):
+        die(f"template missing: {template}")
     o = owui_client(args)
-    say("→ Qwen4 pack and agent")
+    say(f"→ Qwen4 pack and agent ({engine})")
     ensure_pack()
-    ensure_plist()
+    ensure_engine(engine)
+    ensure_plist(engine)
     say("→ Stopping classic (Flash, Gemma)")
     write_mode("qwen4")
     for label in (FLASH, GEMMA):
         stop_agent(label)
         set_enabled(label, False)
-    say("→ Starting Qwen4")
-    set_enabled(QWEN, True)
-    start_agent(QWEN, QWEN_PLIST)
+    say(f"→ Starting Qwen4 ({engine})")
+    set_enabled(label, True)
+    start_agent(label, plist)
     if not wait_model(URL, QWEN_ID, QWEN_WAIT):
-        say(f"Qwen4 did not come up in {QWEN_WAIT}s (log: ~/Library/Logs/mlx-serve-qwen4.log). Restoring classic.")
+        say(f"Qwen4 did not come up in {QWEN_WAIT}s (log: {log}). Restoring classic.")
         restore_classic_servers()
         sys.exit(1)
     if not DRY:
@@ -681,18 +749,29 @@ def to_qwen4(args):
     else:
         say("→ Open WebUI skipped (--no-owui): Auto still points at Gemma/Flash; run again without --no-owui")
     if not DRY:
-        say("→ Thinking check")
-        r, c = chat(QWEN_ID, {"enable_thinking": False}, 256)
-        say(f"  quick (thinking off): {'no reasoning ✓' if not r else f'REASONING {len(r)} chars: set FAST_KWARGS by hand'}; answer {c.strip()[:20]!r}")
-        r, c = chat(QWEN_ID, {"enable_thinking": True, "reasoning_effort": "high"}, 1024)
-        say(f"  strong (high): {'reasoning ✓' if r else 'NO REASONING: check the template efforts'}; answer {c.strip()[:20]!r}")
+        thinking_check()
     say("✓ qwen4 mode. Back: ~/bin/llm-stack.py classic")
 
 
+def thinking_check():
+    """Quick route must not think, strong must; returns False if either is wrong."""
+    say("→ Thinking check")
+    r, c = chat(QWEN_ID, {"enable_thinking": False}, 256)
+    ok = not r
+    say(f"  quick (thinking off): {'no reasoning ✓' if not r else f'REASONING {len(r)} chars: set FAST_KWARGS by hand'}; answer {c.strip()[:20]!r}")
+    r, c = chat(QWEN_ID, {"enable_thinking": True, "reasoning_effort": "high"}, 1024)
+    ok = ok and bool(r)
+    say(f"  strong (high): {'reasoning ✓' if r else 'NO REASONING: check the template efforts'}; answer {c.strip()[:20]!r}")
+    r, c = chat(QWEN_ID, None, 1024)
+    say(f"  no setting: {'thinks' if r else 'no thinking'} (mlx-serve thinks at high; Splash here is set to none)")
+    return ok
+
+
 def restore_classic_servers():
-    if loaded(QWEN):
-        stop_agent(QWEN)
-    set_enabled(QWEN, False)
+    for label in (QWEN, SPLASH):
+        if loaded(label):
+            stop_agent(label)
+        set_enabled(label, False)
     write_mode("classic")
     for label in (FLASH, GEMMA):
         set_enabled(label, True)
@@ -736,12 +815,13 @@ def set_pack(args):
         return
     say(f"→ Qwen4 pack -> {name} ({PACKS[name][0]})")
     ensure_pack(name, relink=True)
-    if read_mode() == "qwen4" and loaded(QWEN):
-        say("→ Restarting Qwen4 on the new pack")
-        stop_agent(QWEN)
-        start_agent(QWEN, QWEN_PLIST)
+    label, plist, _, log = eng()
+    if read_mode() == "qwen4" and loaded(label):
+        say(f"→ Restarting Qwen4 ({read_engine()}) on the new pack")
+        stop_agent(label)
+        start_agent(label, plist)
         if not wait_model(URL, QWEN_ID, QWEN_WAIT):
-            die(f"Qwen4 did not come up on the {name} pack (log: ~/Library/Logs/mlx-serve-qwen4.log); "
+            die(f"Qwen4 did not come up on the {name} pack (log: {log}); "
                 f"go back with: llm-stack.py pack {'4bit' if name == '8bit' else '8bit'}")
         if not DRY:
             r, c = chat(QWEN_ID, {"enable_thinking": True, "reasoning_effort": "high"}, 1024)
@@ -751,10 +831,60 @@ def set_pack(args):
     say(f"✓ pack {name}")
 
 
+def set_engine(args):
+    new, old = args.pack, read_engine()
+    nlabel, nplist, _, nlog = eng(new)
+    olabel, oplist, _, _ = eng(old)
+    if read_mode() != "qwen4":
+        say(f"→ Engine -> {new}: not in qwen4 mode, so only the file changes; the next 'llm-stack.py qwen4' starts it")
+        ensure_engine(new)
+        write_engine(new)
+        return
+    if new == old and loaded(nlabel) and QWEN_ID in served_ids(URL):
+        say(f"  Qwen4 already runs on {new} ({nlabel}, pid {agent_pid(nlabel)})")
+        return
+    say(f"→ Checks ({old} -> {new}); Open WebUI is not touched: same port and model ID")
+    ensure_pack()
+    ensure_engine(new)
+    ensure_plist(new)
+    say(f"→ Stopping {old}" + ("" if new != old else " (restart)"))
+    for label in {olabel, nlabel}:
+        stop_agent(label)
+    set_enabled(olabel, False)
+    write_engine(new)
+    say(f"→ Starting {new}")
+    set_enabled(nlabel, True)
+    start_agent(nlabel, nplist)
+    up = wait_model(URL, QWEN_ID, QWEN_WAIT)
+    if DRY:
+        return
+    if up:
+        t0 = time.time()
+        chat(QWEN_ID, {"enable_thinking": False}, 1)
+        say(f"  warmed ({time.time() - t0:.0f} s)")
+        if thinking_check():
+            say(f"✓ Qwen4 on {new}. Check: ~/bin/llm-compat.py (expect 0 FAIL). Back: ~/bin/llm-stack.py engine {old}")
+            return
+        say(f"{new} serves but failed the thinking check.")
+    else:
+        say(f"{new} did not serve {QWEN_ID} in {QWEN_WAIT}s (log: {nlog}).")
+    if new == old:
+        die("nothing to go back to; see the log")
+    say(f"→ Going back to {old}")
+    stop_agent(nlabel)
+    set_enabled(nlabel, False)
+    write_engine(old)
+    set_enabled(olabel, True)
+    start_agent(olabel, oplist)
+    if not wait_model(URL, QWEN_ID, QWEN_WAIT):
+        die(f"{old} did not come back either; run ~/bin/flash-up.sh and read {eng(old)[3]}")
+    die(f"Qwen4 is back on {old}; {new} left installed and disabled")
+
+
 def status(args):
     mode = read_mode()
-    say(f"mode: {mode} ({tilde(MODE_FILE)})")
-    for label in (FLASH, GEMMA, QWEN):
+    say(f"mode: {mode} ({tilde(MODE_FILE)}), Qwen4 engine: {read_engine()} ({tilde(ENGINE_FILE)})")
+    for label in (FLASH, GEMMA, QWEN, SPLASH):
         st = "loaded, pid " + str(agent_pid(label)) if loaded(label) else "not loaded"
         dis = lctl("print-disabled", DOM).stdout
         off = re.search(rf'"{re.escape(label)}" => (true|disabled)', dis)
@@ -805,15 +935,17 @@ def sync_connections(args):
 def main():
     global DRY
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=["status", "qwen4", "classic", "pack", "connections", "valves"])
-    ap.add_argument("pack", nargs="?", default="", help="for 'pack': 8bit or 4bit")
+    ap.add_argument("mode", choices=["status", "qwen4", "classic", "pack", "engine", "connections", "valves"])
+    ap.add_argument("pack", nargs="?", default="", help="for 'pack': 8bit or 4bit; for 'engine': mlx-serve or splash")
     ap.add_argument("--dry-run", action="store_true", help="print what would change; change nothing")
     ap.add_argument("--no-owui", action="store_true", help="switch the servers only; leave Open WebUI as it is")
     a = ap.parse_args()
     DRY = a.dry_run
     if a.mode == "pack" and not a.pack:
         die("usage: llm-stack.py pack 8bit|4bit")
-    {"status": status, "qwen4": to_qwen4, "classic": to_classic, "pack": set_pack,
+    if a.mode == "engine" and a.pack not in ENGINES:
+        die("usage: llm-stack.py engine mlx-serve|splash")
+    {"status": status, "qwen4": to_qwen4, "classic": to_classic, "pack": set_pack, "engine": set_engine,
      "connections": sync_connections, "valves": sync_valves}[a.mode](a)
 
 

@@ -21,6 +21,7 @@ files=(
   /opt/homebrew/var/log/caddy.log
   $HOME/Library/Logs/macmonitor.err
   $HOME/Library/Logs/mlx-serve-qwen4.log
+  $HOME/Library/Logs/splash-qwen4.log
   $HOME/Library/Logs/mlx-serve.log
   $HOME/Library/Logs/mlx-serve-gemma.log
 )

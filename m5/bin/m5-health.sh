@@ -45,6 +45,7 @@ print "[llm stack]"
 eps=("flash|http://127.0.0.1:11234/v1/models" "gemma|http://127.0.0.1:11235/v1/models")
 if [[ "$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null)" == qwen4 ]]; then
   eps=("qwen4|http://127.0.0.1:11234/v1/models"); print "  gemma   off (stack mode qwen4)"
+  print "  engine  $(cat "$HOME/.config/macllm-stack/engine" 2>/dev/null || echo mlx-serve)"
 fi
 for ep in "${eps[@]}"; do
   name=${ep%%|*}; url=${ep##*|}

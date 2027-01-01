@@ -35,7 +35,7 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 
 | Service | Listens on | Job |
 | --- | --- | --- |
-| Qwen4 | `127.0.0.1:11234` | LaunchAgent `com.$USER.mlx-serve-qwen4` |
+| Qwen4 | `127.0.0.1:11234` | LaunchAgent `com.$USER.mlx-serve-qwen4`; or `com.$USER.splash-qwen4` after `llm-stack.py engine splash` (`~/.config/macllm-stack/engine`; one of the two is loaded) |
 | Open WebUI | `127.0.0.1:8080` | LaunchDaemon `com.openwebui.serve` |
 | System Monitor | `127.0.0.1:9090` | LaunchDaemon `com.user.macmonitor` |
 | Caddy, LAN HTTPS | `:8443` (Open WebUI), `:9443` (monitor) | LaunchAgent `sh.brew.caddy`, managed by `brew services` |
@@ -267,6 +267,14 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
      yet tried on 26.12.6. A release binary can be tried without touching production: unpack
      `mlx-serve-bin-macos-arm64.tar.gz` into `~/llm-trial` and pass `SERVE_BIN` (plus `TRIAL_MLX_GGUF=1` for the MLX
      path) to `model-trial.sh`.
+
+4. Move Qwen4 to Splash (Jan 1 plan; mlx-serve stays installed as the fallback, maybe retired later). The tools
+   are in the repo: `llm-stack.py engine splash|mlx-serve`, `splash-qwen4.plist.template`, `splash-upgrade.sh`,
+   and the System Monitor's Splash reader (engine file). Steps on the Studio: `brew install incoai/tap/splash`,
+   `./install.sh --apply`, `llm-stack.py engine splash` (downloads the DFlash2 draft once, stops mlx-serve, starts
+   Splash, goes back by itself on failure), `llm-compat.py` (expect 0 FAIL: the alias fails without
+   `--served-model-name`), a graded spot check, and one Open WebUI chat plus a task-log line. Record it here and
+   in section 2 once it has run. Back: `llm-stack.py engine mlx-serve`.
 
 ## 10. Other docs
 

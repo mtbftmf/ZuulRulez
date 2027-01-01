@@ -4,7 +4,9 @@
 #     Flash-Next (workhorse): mlx-serve, LaunchAgent com.$USER.mlx-serve, 127.0.0.1:11234
 #     Gemma 4 (router, vision, task model): mlx-serve, LaunchAgent com.$USER.mlx-serve-gemma, 127.0.0.1:11235
 #   qwen4 (~/.config/macllm-stack/mode, set by llm-stack.py):
-#     Qwen4-35B-A3B alone: mlx-serve, LaunchAgent com.$USER.mlx-serve-qwen4, 127.0.0.1:11234
+#     Qwen4-35B-A3B alone on 127.0.0.1:11234, served by the engine in ~/.config/macllm-stack/engine
+#     (llm-stack.py engine): mlx-serve (default, LaunchAgent com.$USER.mlx-serve-qwen4) or
+#     splash (com.$USER.splash-qwen4)
 # Both agents have RunAtLoad and KeepAlive; this script (re)loads them if needed, waits until each
 # serves its model, warms it, and checks the result. Overrides go in ~/.config/macllm.env.
 # Run: ~/bin/flash-up.sh   (prompts for your password once, for launchctl)
@@ -25,6 +27,8 @@ GEMMA_LABEL="${GEMMA_LABEL:-com.$USER.mlx-serve-gemma}"
 GEMMA_PLIST="${GEMMA_PLIST:-$HOME/Library/LaunchAgents/$GEMMA_LABEL.plist}"
 GEMMA_URL="${GEMMA_URL:-http://127.0.0.1:11235}"
 GEMMA_WAIT="${GEMMA_WAIT:-120}" # seconds to wait for Gemma to load
+STACK_ENGINE="$(cat "$HOME/.config/macllm-stack/engine" 2>/dev/null || true)"; STACK_ENGINE="${STACK_ENGINE:-mlx-serve}"
+if [[ "$STACK_ENGINE" == splash ]]; then QWEN_LABEL="${QWEN_LABEL:-com.$USER.splash-qwen4}"; fi
 QWEN_LABEL="${QWEN_LABEL:-com.$USER.mlx-serve-qwen4}"
 QWEN_PLIST="${QWEN_PLIST:-$HOME/Library/LaunchAgents/$QWEN_LABEL.plist}"
 QWEN_ID="${QWEN_ID:-qwen4-35b-a3b}"
@@ -77,7 +81,7 @@ warm() {
 }
 
 if [[ "$STACK_MODE" == qwen4 ]]; then
-  echo "→ Qwen4: mlx-serve ($QWEN_LABEL), stack mode qwen4"
+  echo "→ Qwen4: $STACK_ENGINE ($QWEN_LABEL), stack mode qwen4"
   [[ -f "$QWEN_PLIST" ]] || die "$QWEN_PLIST missing (run ~/bin/llm-stack.py qwen4)"
   start_agent "$QWEN_LABEL" "$QWEN_PLIST" "$MLX_URL"
   wait_model "$MLX_URL" "$QWEN_ID" "$QWEN_WAIT"

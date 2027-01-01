@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# flash-down.sh — stop Open WebUI, then the mlx-serve agents (Flash and Gemma, or Qwen4 in qwen4 mode).
+# flash-down.sh — stop Open WebUI, then the model agents (Flash and Gemma, or Qwen4 in qwen4 mode, on mlx-serve
+# or Splash; both Qwen4 agents are stopped if loaded).
 # Run: ~/bin/flash-down.sh            (STOP_OWUI=0 leaves Open WebUI running,
 #                                      STOP_MLX=0 leaves the workhorse on :11234 running (Flash or Qwen4),
 #                                      STOP_GEMMA=0 leaves Gemma's mlx-serve running)
@@ -12,6 +13,7 @@ STOP_MLX="${STOP_MLX:-1}"
 GEMMA_LABEL="${GEMMA_LABEL:-com.$USER.mlx-serve-gemma}"
 STOP_GEMMA="${STOP_GEMMA:-1}"
 QWEN_LABEL="${QWEN_LABEL:-com.$USER.mlx-serve-qwen4}"
+SPLASH_LABEL="${SPLASH_LABEL:-com.$USER.splash-qwen4}"
 
 # Stop Open WebUI first so nothing sends requests to models as they unload.
 if [[ "$STOP_OWUI" == 1 && -n "$OWUI_LABEL" ]]; then
@@ -35,6 +37,9 @@ stop_agent() {
 }
 if [[ "$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null)" == qwen4 ]] || launchctl print "gui/$UID/$QWEN_LABEL" >/dev/null 2>&1; then
   [[ "$STOP_MLX" == 1 ]] && stop_agent "$QWEN_LABEL" "Qwen4 mlx-serve"
+fi
+if launchctl print "gui/$UID/$SPLASH_LABEL" >/dev/null 2>&1; then
+  [[ "$STOP_MLX" == 1 ]] && stop_agent "$SPLASH_LABEL" "Qwen4 Splash"
 fi
 [[ "$STOP_MLX" == 1 ]] && stop_agent "$MLX_LABEL" "Flash mlx-serve"
 [[ "$STOP_GEMMA" == 1 ]] && stop_agent "$GEMMA_LABEL" "Gemma mlx-serve"

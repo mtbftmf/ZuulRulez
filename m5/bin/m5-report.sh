@@ -89,13 +89,18 @@ gate_report(){ "$HOME/bin/m5-secops.sh" gate }
 llm_one(){
   local port=$1
   curl -fsS --max-time 5 "http://127.0.0.1:$port/health"; print
+  if [[ "$(cat "$HOME/.config/macllm-stack/engine" 2>/dev/null)" == splash && $port == 11234 ]]; then
+    curl -fsS --max-time 5 "http://127.0.0.1:$port/status" | python3 -c "import sys,json; s=json.load(sys.stdin); m=s.get('memory_actual') or {}; print({'current_gb': round((m.get('current_bytes') or 0)/1e9,1), 'peak_gb': round((m.get('peak_bytes') or 0)/1e9,1), 'memory_pressure': s.get('memory_pressure'), 'thermal': s.get('thermal_state'), 'active': len(s.get('active_requests') or []), 'max_context': (s.get('capabilities') or {}).get('max_context_tokens'), 'restarts': (s.get('transport') or {}).get('restarts')})"
+  else
   curl -fsS --max-time 5 "http://127.0.0.1:$port/metrics.json" | python3 -c "import sys,json; g=json.load(sys.stdin)['gauges']; print({k: g.get(k) for k in ('memory_mb','mlx_active_bytes','ngram_warm_bytes','gpu_utilization_pct','requests_running')})"
+  fi
 }
-llm_args(){ ps -axo command | grep '[m]lx-serve' | grep -o -e '--port [0-9]*' -e '--ctx-size [0-9]*' }
+llm_args(){ ps -axo command | grep -e '[m]lx-serve' -e '[s]plash serve' | grep -o -e '--port [0-9]*' -e '--ctx-size [0-9]*' -e '--max-context [0-9]*K*' }
 mem_report(){ sysctl vm.swapusage iogpu.wired_limit_mb; memory_pressure | tail -1 }
 log_tail(){
   local f="$HOME/Library/Logs/mlx-serve.log"
   [[ "$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null)" == qwen4 ]] && f="$HOME/Library/Logs/mlx-serve-qwen4.log"
+  [[ "$(cat "$HOME/.config/macllm-stack/mode" 2>/dev/null)" == qwen4 && "$(cat "$HOME/.config/macllm-stack/engine" 2>/dev/null)" == splash ]] && f="$HOME/Library/Logs/splash-qwen4.log"
   tail -n $MAXL "$f"
 }
 log_list(){ ls -lt "$HOME/Library/Logs" | head -15 }
