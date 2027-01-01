@@ -3,6 +3,12 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2027-01-01
+- Reassert stop pass, run by hand on the Studio (12:23): of 43 running disabled session services, 22 stopped, 18
+  ignored SIGTERM, 3 restarted at once (CommCenter, identityservicesd, familycircled). 26 remained, 381 MB RSS in all.
+  SIGKILL test: duetexpertd stayed down, analyticsagent came back within a minute; suggestd, stopped at 12:23, was back
+  by 12:26. Why: checking the fix before deciding on more. Result: item 3 of the 27.3.1 checklist accepted as is;
+  the SIGTERM pass stays, no SIGKILL escalation (whack-a-mole for ~0.4 GB of 128 GB). HANDOFF item 1 closed apart from
+  the deferred MacBook Pro items.
 - `hardening/macos-service-toggle-reassert.sh`: after the disables, stop each disabled session service that is
   running (pid from `launchctl print`, only processes owned by the console user, SIGTERM sent as that user), then
   log `[STOPPED]`, `[STILL RUNNING]` or `[RESTARTED]` 10 s later; `REASSERT_STOP=0` skips it. Why: on macOS 27.3.1

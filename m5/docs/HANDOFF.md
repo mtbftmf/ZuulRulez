@@ -282,13 +282,13 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
 1. macOS 27.3.1 post-update checklist, Studio only (Jan 1; the MacBook Pro items 1 and 7 are deferred by the owner).
    Passed: overrides held (63 of 63 still disabled, no `DRIFTED`, all 52 per-user entries disabled in
    `print-disabled gui/$UID`, reassert ran 11 s after the Dec 26 boot), watchdogd not disabled, wired limit 114688,
-   RemoveMacAI profile present, `run-powermetrics` full sample with `sudo -n`. **Item 3 fails:** 48 services on the
+   RemoveMacAI profile present, `run-powermetrics` full sample with `sudo -n`. **Item 3, accepted:** 48 services on the
    disabled list run with PIDs (Siri, suggestd, intelligence*, analytics, imagent and others). Not a reset: `launchctl
    disable` only stops launchd from starting a service, and these start in early boot before the reassert finishes;
-   neither the reassert nor `toggle on` stops a running instance, and `launchctl bootout` is refused under SIP. Fix
-   in the repo: the reassert now stops them (SIGTERM as the console user; a disabled service is not restarted, as
-   `weatherd` showed). Install it, run it by hand once, then re-check item 3; see
-   `docs/m5-max-post-os-update-verification.md`, macOS 27.3.1.
+   neither the reassert nor `toggle on` stops a running instance, and `launchctl bootout` is refused under SIP. The
+   reassert now sends SIGTERM to them (installed Jan 1): 22 of 43 stopped, the rest ignore it or are started again on
+   demand; 26 remain, 381 MB in all. Left as is, no SIGKILL escalation (details in
+   `docs/m5-max-post-os-update-verification.md`, macOS 27.3.1). Nothing else open here.
 2. `caddy-upgrade.sh`: verified by its effect. The firewall allows only `/opt/homebrew/Cellar/caddy/2.11.9/bin/caddy`,
    with no 2.11.7 entry left, which is the script's remove-then-add step; a plain `brew upgrade` leaves the old path
    and adds none. Caddy is 2.11.9 (Dec 22 upgrade). No log of the run itself: the script keeps none.

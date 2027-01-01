@@ -184,6 +184,13 @@ Integrity Protection is engaged`. Stopping the process works: `pkill -x weatherd
 `weatherd` had not come back, because a disabled service is not restarted. The reassert
 (`hardening/macos-service-toggle-reassert.sh`) now ends with a stop pass: for each session entry it reads the pid from
 `launchctl print`, checks the process belongs to the console user, sends SIGTERM as that user, and 10 s later logs
-`[STOPPED]`, `[STILL RUNNING]` or `[RESTARTED]` per service. `REASSERT_STOP=0` skips it. Check after a boot (or a
-manual `sudo /usr/local/bin/macos-service-toggle-reassert.sh`): item 3's command should print no process lines.
+`[STOPPED]`, `[STILL RUNNING]` or `[RESTARTED]` per service. `REASSERT_STOP=0` skips it.
+
+**Result, run by hand 2027-01-01 12:23.** Of 43 running session services: 22 stopped, 18 ignored SIGTERM, 3 came
+straight back (CommCenter, identityservicesd, familycircled: other processes ask for them, and launchd starts them
+whatever the disable says). 26 still ran afterwards, 381 MB RSS in all (largest duetexpertd 47.6, CommCenter 42.1,
+identityservicesd 40.1, spotlightknowledged.updater 33.2). SIGKILL on two: duetexpertd stayed down, analyticsagent came
+back within a minute; and suggestd, stopped at 12:23, was running again by 12:26. So stopping these is whack-a-mole for
+~0.4 GB on a 128 GB machine. **Item 3 accepted as is:** the SIGTERM pass stays (it costs nothing and removes about half
+at boot); no SIGKILL escalation. Treat item 3 as "some disabled services still run" from now on, not as a failure.
 
