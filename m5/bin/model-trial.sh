@@ -48,6 +48,7 @@
 #   llm-compare.py grade --label mlx-26.12-long --url http://127.0.0.1:11234/v1 --tier long --runs 3
 #   Every graded run flags thinking loops ([LOOP xN]) and saves each reply's reasoning tail.
 #   TRIAL_SWEEP=32768 adds a long-prompt prefill sweep
+#   TRIAL_TESTS=compat runs only llm-compat.py against the trial server (model id, thinking on/off, tools, images)
 #   TRIAL_TESTS=only runs llm-bench, then only the tasks in TRIAL_ONLY (default hard-ctx-100k, the ~116K lookup)
 #   ONLY_RUNS=6 times, compared with ONLY_BASELINE if set (a label graded with the same --only and --runs)
 #   TRIAL_TAG=metal3 is appended to the result labels, for A/B runs of the same model and engine
@@ -89,7 +90,7 @@ case "$ENGINE" in mlx-serve|mometal|dankattn|splash) ;; *) die "ENGINE must be m
 [[ "$ENGINE" != splash || -n "$DRAFT_REPO" ]] || die "ENGINE=splash needs DRAFT_REPO (e.g. RadixArk/Qwen4-35B-A3B-Dflash2)"
 [[ -z "$TRIAL_LOOP_REPO" || "$ENGINE" == splash ]] || die "TRIAL_LOOP_REPO needs ENGINE=splash (--loop-adapter)"
 [[ -n "$TRIAL_EFFORT" ]] || { [[ "$ENGINE" == dankattn ]] && TRIAL_EFFORT=high || TRIAL_EFFORT=medium; }
-case "$TRIAL_TESTS" in all|bench|vision|chat|long|full|only) ;; *) die "TRIAL_TESTS must be all, bench, vision, chat, long, full or only";; esac
+case "$TRIAL_TESTS" in all|bench|vision|chat|long|full|only|compat) ;; *) die "TRIAL_TESTS must be all, bench, vision, chat, long, full, only or compat";; esac
 [[ "$ONLY_RUNS" =~ ^[1-9][0-9]*$ ]] || die "ONLY_RUNS must be a positive number"
 [[ -z "$TRIAL_SWEEP" || "$TRIAL_SWEEP" =~ ^[0-9,]+$ ]] || die "TRIAL_SWEEP must be token counts, e.g. 32768"
 [[ -z "$TRIAL_TAG" || "$TRIAL_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "TRIAL_TAG: letters, digits, . _ - only"
@@ -364,6 +365,11 @@ extra_tier() {   # tier runs baseline
 if [[ "$TRIAL_TESTS" == vision ]]; then extra_tier vision "$VISION_RUNS" "$VISION_BASELINE"; echo "✓ vision trial of $REPO on $ENGINE done"; exit 0; fi
 if [[ "$TRIAL_TESTS" == chat ]]; then extra_tier chat "$CHAT_RUNS" "$CHAT_BASELINE"; echo "✓ chat trial of $REPO on $ENGINE done"; exit 0; fi
 if [[ "$TRIAL_TESTS" == long ]]; then extra_tier long "$LONG_RUNS" "$LONG_BASELINE"; echo "✓ long-context trial of $REPO on $ENGINE done"; exit 0; fi
+if [[ "$TRIAL_TESTS" == compat ]]; then
+  echo "→ llm-compat (what the stack relies on: model id, thinking on/off, tools, images, streaming, endpoints)"
+  python3 "$BIN/llm-compat.py" --url "$URL/v1" --model "$ID" || true
+  echo "✓ compatibility check of $REPO on $ENGINE done"; exit 0
+fi
 echo "→ llm-bench"
 BENCH=(--model "$ID" --url "$URL/v1" --label "$LABEL")
 [[ -n "$TRIAL_SWEEP" ]] && BENCH+=(--sweep "$TRIAL_SWEEP")

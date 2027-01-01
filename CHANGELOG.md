@@ -13,6 +13,13 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   boots (Dec 15, Dec 26). `~/ecc.log` and the baseline LaunchAgent are deliberately not committed: the log is
   machine data and the plist hard-codes `/Users/ewagner`.
 ## 2027-01-01
+- New `llm-compat.py` and `model-trial.sh TRIAL_TESTS=compat`: a read-only check that a model server does what the
+  stack relies on (the model id and the `qwen4-35b-a3b` alias used by the router, task model and personas; thinking
+  off and on through chat_template_kwargs and the default with neither; effort low/high/xhigh; tool calls streamed
+  and not, and the follow-up after a tool result; an image; usage in a stream; max_tokens; two requests at once;
+  `/health`, `/metrics.json`, `/metrics`). FAIL exits 1. Why: before any move to Splash, the differences that would
+  break Auto, the task model or the monitor have to be known. Result: checked against a stub server (12 pass,
+  endpoint lines informational); to be run on mlx-serve (reference) and a trial Splash.
 - Full Splash trial (brew installed 1.9.3), the live 8-bit pack linked in, Inco DFlash2 draft, effort high, live
   Qwen4 stopped (`STOP_OWUI=0`), compared with mlx-serve 26.12.6 (`live-26.12.6-*`, Dec 26):
 
