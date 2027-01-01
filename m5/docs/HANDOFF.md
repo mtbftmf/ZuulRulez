@@ -146,12 +146,13 @@ model sometimes repeats one line of the log in its thinking until the 8,192-toke
 
 | Engine and weights | Runs | Loops |
 | --- | --- | --- |
-| Splash 1.7.7-1.9.2, the 8-bit MLX pack | 18 | 3 |
+| Splash 1.7.7-1.9.3, the 8-bit MLX pack | 21 | 3 |
 | mlx-serve, the same files | 15 | 1 |
-| Splash, unsloth UD-Q8_K_XL GGUF | 6 | 0 |
+| Splash 1.7.7 and 1.9.3, unsloth UD-Q8_K_XL GGUF | 9 | 2 |
 | Splash, OpenUncensored Q8_0 GGUF | 3 | 1 |
 
-The mlx-serve loop (Dec 6) repeated the same line as Splash 1.8.0's. 3/18 against 1/15 is not a significant
+Updated Jan 1 with the two full trials on Splash 1.9.3: the MLX pack 2/3 (one cap hit, no repeated line), the GGUF
+1/3 with its first two loops (x5 and x4). The mlx-serve loop (Dec 6) repeated the same line as Splash 1.8.0's. 3/18 against 1/15 is not a significant
 difference (Fisher p = 0.61): the loop is a Qwen4 behaviour that both engines show. Notes before Dec 27 said it was
 Splash-only; that was wrong. The pack is 8-bit throughout, so 4-bit attention (the theory in Splash issue #1050) is
 not the whole cause. The move to Splash on Jan 1 was for speed and memory, not the loop.
@@ -300,13 +301,11 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
      yet tried on 26.12.6. A release binary can be tried without touching production: unpack
      `mlx-serve-bin-macos-arm64.tar.gz` into `~/llm-trial` and pass `SERVE_BIN` (plus `TRIAL_MLX_GGUF=1` for the MLX
      path) to `model-trial.sh`.
-   - The same GGUF already runs on Splash, so #1801 no longer blocks it. On Splash 1.7.7 + DFlash2 (Dec) it graded
-     132 and 127 of 140 (mean 129.5, vs 126-127 for the 8-bit MLX pack; noise-sized), and led on the ~116K lookup
-     (5/6 vs 3/6) and the clock image deep in the chat, with decode 118-129 tok/s. Splash has got much faster since
-     (1.9.3 prefill ~9,000 vs ~5,000 tok/s on the MLX pack), so a full rerun on 1.9.3 is the real test of whether it
-     should replace the MLX pack in production. It is separate files (~61 GB with the projectors), not the pack link:
-     `ENGINE=splash DRAFT_REPO=incoai/Qwen4-35B-A3B-DFlash2 TRIAL_TESTS=full` with the GGUF repo and `TRIAL_INCLUDE`
-     (model-trial.sh header), the live server stopped first (`STOP_OWUI=0 flash-down.sh`).
+   - UD-Q8_K_XL on Splash 1.9.3, full trial Jan 1: 124/140 (base 19, hard 31, vision 36, chat 30, long 8), against
+     126 for the MLX pack on both engines; ~116K lookup 1/3 with two loops; clock deep in the chat 1/3 (MLX pack 2/3);
+     decode 118.6 tok/s on the 512-token bench (MLX pack 160-175), prefill 7,256 tok/s at 7.8K (9,009), TTFT 50 ms.
+     The score gap is noise; the ~30% slower decode is not, and its Dec leads (the ~116K lookup, the clock) did not
+     come back. **Closed: production stays on the MLX pack.** #1801 now matters only if mlx-serve comes back.
 
 4. Qwen4 moved to Splash on Jan 1 (done; section 2; idle memory recorded). Left: retest the
    ~116K loop on Splash with `TRIAL_TESTS=only` when a release mentions long-context repetition; decide later whether

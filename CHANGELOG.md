@@ -3,6 +3,17 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2027-01-01
+- UD-Q8_K_XL (unsloth/Qwen4-35B-A3B-GGUF) on Splash 1.9.3 with DFlash2, full trial, live model stopped: 124/140
+  (base 19/20, hard 31/36, vision 36/39, 12-turn chat 30/36, ~110K code 8/9), against 126 for the live MLX pack on
+  Splash 1.9.3 that morning (20/31/35/33/7) and on mlx-serve 26.12.6. ~116K lookup 1/3: runs 1 and 3 hit the 8192 cap
+  in loops (x5, x4), the first loops recorded for this GGUF (now 2 in 9 runs; MLX pack on Splash 3 in 21). Clock deep
+  in the chat 1/3 (turn 5 read 4:40 and 4:37; MLX pack 2/3); clock as a single image 3/3 (MLX pack 2/3); serial
+  failed as on every setup. `llm-bench`: decode 118.6 tok/s, prefill 7,256 tok/s at 7.8K, TTFT 50 ms (MLX pack 160-175,
+  9,009, 48). Why: the Dec runs on Splash 1.7.7 (132 and 127) left open whether it should replace the MLX pack now
+  that Splash is production. Result: no. The score gap is within noise, but decode is ~30% slower and prefill ~20%
+  lower, and the Dec leads on the ~116K lookup and the clock did not repeat. HANDOFF section 3a loop table and section
+  9 item 3, and the system profile's graded row, updated. A summary from another chat said the lookup went 4/6 and
+  mlx-serve 6/6; the saved runs say 1/3 here, and the MLX pack was 3/6 in Dec.
 - Reassert stop pass, run by hand on the Studio (12:23): of 43 running disabled session services, 22 stopped, 18
   ignored SIGTERM, 3 restarted at once (CommCenter, identityservicesd, familycircled). 26 remained, 381 MB RSS in all.
   SIGKILL test: duetexpertd stayed down, analyticsagent came back within a minute; suggestd, stopped at 12:23, was back
