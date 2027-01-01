@@ -4,6 +4,17 @@ All notable changes to the Mac Studio System Monitor are listed here,
 newest first. Format: `YYYY-MM-DD — what changed, why, measured result`.
 
 ---
+## 2027-01-01
+- Qwen4 row reads Splash as well as mlx-serve. New engine file `~/.config/macllm-stack/engine` (`mlx-serve`, the
+  default, or `splash`; written by MacLLM's `llm-stack.py engine`). Splash has no `/metrics.json`; `/status` lists
+  each active request's phase and `generated_tokens`, which advance per token. Decode t/s is the one request that
+  was decoding at both polls (its token delta over the interval), with the same peak guards as mlx-serve (shared as
+  `_record_solo_rate`); live t/s sums the requests decoding at both polls, n= their count. A change of engine
+  restarts the monitor like a change of mode. Why: MacLLM may move Qwen4 from mlx-serve to Splash 1.9.3 (same
+  graded score, ~30% faster on the graded set). Result: compiled; `_splash_poll_one` checked with a scripted
+  sequence of `/status` replies (prefill ignored, solo 170 tok/s recorded as decode and peak, two streams as live
+  only, an empty list clears nothing).
+
 ## 2026-12-24
 - README: Qwen4 as the live model, ⚡ and T/W rows as they are now, peak rules, a restart sequence that waits for the old
   process, and a pointer to `m5/docs/HANDOFF.md` on `MacLLM`. Why: it still described two running models, and its

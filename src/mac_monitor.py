@@ -81,6 +81,10 @@ EFF_GRAPH_SCALE = 10.0      # 10 tok/s/W = 100% of graph; at 141 t/s / 49W = 2.9
 # restarts itself (same PID, os.execv) with the new rows. Peaks are per row key, so Qwen4 ("q4")
 # never overwrites Flash's ("fls").
 STACK_MODE_FILE = _env_path("MONITOR_STACK_MODE_FILE", "~/.config/macllm-stack/mode")
+# Which server runs Qwen4 in qwen4 mode (~/.config/macllm-stack/engine, written by llm-stack.py engine):
+#   mlx-serve (default; GET /metrics.json) or splash (GET /status, see _splash_poll_one). A change of engine
+#   restarts the monitor like a change of mode.
+STACK_ENGINE_FILE = _env_path("MONITOR_STACK_ENGINE_FILE", "~/.config/macllm-stack/engine")
 Q4_ICON         = os.environ.get("MONITOR_Q4_ICON", "🌪")
 
 
@@ -92,6 +96,14 @@ def stack_mode():
         return "classic"
 
 
+def stack_engine():
+    try:
+        with open(STACK_ENGINE_FILE) as f:
+            return f.read().strip() or "mlx-serve"
+    except OSError:
+        return "mlx-serve"
+
+
 def model_rows(mode):
     """[(row key, mlx-serve base URL, icon, STAT_COLORS key)] for a stack mode; all localhost-only."""
     if mode == "qwen4":
@@ -101,6 +113,7 @@ def model_rows(mode):
 
 
 BOOT_MODE   = stack_mode()
+BOOT_ENGINE = stack_engine()
 MODEL_ROWS  = model_rows(BOOT_MODE)
 MLX_SERVERS = {key: url for key, url, _icon, _ck in MODEL_ROWS}   # row key -> mlx-serve base URL
 MINI_ROWS   = 4 + len(MODEL_ROWS)   # MEM + GPU + SWP + model rows + restore arrow
@@ -310,6 +323,60 @@ def _mlx_fetch_json(url):
         return None
 
 
+def _record_solo_rate(key, st, tps, d_out, d_cnt, now):
+    """A per-stream rate from one stream: shown as decode t/s, added to the graph, and offered as a
+    lifetime peak (at least MLX_PEAK_MIN_TOK tokens, not torn across completions, not wild)."""
+    st["decode_tps"], st["decode_ts"] = tps, now
+    if d_out >= MLX_PEAK_MIN_TOK:
+        med = _recent_rate_median(key)
+        torn = d_cnt >= 2
+        wild = med is not None and tps > 1.3 * med
+        if torn or wild:
+            log.warning("peak guard %s: rejected %.4f tok/s "
+                     "(d_out=%d d_cnt=%s median=%s)",
+                     key, tps, int(d_out), int(d_cnt), med)
+        elif tps > _max_tps.get(key, 0):
+            _max_tps[key] = tps
+            # Stamp only when the float wins — same rule proven for
+            # max_pwr_ts: a save-stamp is not a peak timestamp.
+            _max_tps_ts[key] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        _save_peaks()
+    with _state_lock:
+        _tps_history.append((now, tps))
+        _tps_recent.setdefault(key, []).append(tps)
+        del _tps_recent[key][:-20]
+        _prune_history(_tps_history, now)
+
+
+def _splash_poll_one(key, base_url, prev, now):
+    """One poll of a Splash server (GET /status). Splash has no /metrics.json; /status lists each active
+    request with its phase and generated_tokens, which advance per token. So:
+      decode t/s = Δgenerated_tokens / Δt of the one request that was decoding at both polls (a solo
+                   stream, the same rule as mlx-serve's per-stream rate), with the usual peak guards;
+      live t/s   = Δgenerated_tokens summed over requests decoding at both polls, / Δt; n= their count.
+    A request in prefill, or one that started or ended between polls, adds nothing."""
+    st = _state.setdefault("mlx", {}).setdefault(key, {})
+    status = _mlx_fetch_json(f"{base_url}/status")
+    if status is None:
+        st["up"] = False
+        st["running"] = 0
+        return {}
+    now = time.time()
+    st["up"] = True
+    active = status.get("active_requests") or []
+    dec = {r.get("id"): int(r.get("generated_tokens") or 0) for r in active if r.get("phase") == "decode"}
+    st["running"] = len(active)
+    if prev and prev.get("dec") is not None:
+        dt = now - prev["ts"]
+        common = [i for i in dec if i in prev["dec"]]
+        deltas = [dec[i] - prev["dec"][i] for i in common if dec[i] > prev["dec"][i]]
+        if dt > 0 and deltas:
+            st["live_tps"], st["live_ts"], st["live_streams"] = sum(deltas) / dt, now, len(deltas)
+            if len(active) == 1 and len(prev.get("ids") or []) == 1 and len(common) == 1:
+                _record_solo_rate(key, st, deltas[0] / dt, deltas[0], 0, now)
+    return {"dec": dec, "ids": [r.get("id") for r in active], "ts": now}
+
+
 def _mlx_poll_one(key, base_url, prev, now):
     """One poll of one server. Updates _state["mlx"][key]; returns the new prev dict."""
     st = _state.setdefault("mlx", {}).setdefault(key, {})
@@ -346,26 +413,7 @@ def _mlx_poll_one(key, base_url, prev, now):
             # A per-stream rate is only defined for one stream, so only a solo interval
             # may publish it. Concurrency is visible as the live ~N n= readout instead.
             if max(running, float(prev.get("running") or 0)) <= 1:
-                st["decode_tps"], st["decode_ts"] = tps, now
-                if d_out >= MLX_PEAK_MIN_TOK:
-                    med = _recent_rate_median(key)
-                    torn = d_cnt >= 2
-                    wild = med is not None and tps > 1.3 * med
-                    if torn or wild:
-                        log.warning("peak guard %s: rejected %.4f tok/s "
-                                 "(d_out=%d d_cnt=%s median=%s)",
-                                 key, tps, int(d_out), int(d_cnt), med)
-                    elif tps > _max_tps.get(key, 0):
-                        _max_tps[key] = tps
-                        # Stamp only when the float wins — same rule proven for
-                        # max_pwr_ts: a save-stamp is not a peak timestamp.
-                        _max_tps_ts[key] = time.strftime("%Y-%m-%dT%H:%M:%S")
-                    _save_peaks()
-                with _state_lock:
-                    _tps_history.append((now, tps))
-                    _tps_recent.setdefault(key, []).append(tps)
-                    del _tps_recent[key][:-20]
-                    _prune_history(_tps_history, now)
+                _record_solo_rate(key, st, tps, d_out, d_cnt, now)
         samples = list(prev.get("samples") or [])
         if running > 0:
             samples.append((now, gen_live, int(running)))
@@ -400,7 +448,8 @@ def _mlx_metrics_loop():
         now = time.time()
         for key, url in MLX_SERVERS.items():
             try:
-                prev[key] = _mlx_poll_one(key, url, prev[key], now)
+                poll = _splash_poll_one if (BOOT_ENGINE == "splash" and key == "q4") else _mlx_poll_one
+                prev[key] = poll(key, url, prev[key], now)
             except Exception as e:
                 log.warning("mlx poll %s error: %s", key, e)
                 prev[key] = {}
@@ -984,7 +1033,7 @@ def _models_json():
 
 def _restart_for_mode():
     """The stack mode changed: keep history and peaks, then re-exec with the new rows (same PID)."""
-    log.warning("stack mode %s -> %s: restarting with new model rows", BOOT_MODE, stack_mode())
+    log.warning("stack mode/engine %s/%s -> %s/%s: restarting", BOOT_MODE, BOOT_ENGINE, stack_mode(), stack_engine())
     try:
         _save_history()
         _save_peaks()
@@ -1201,7 +1250,7 @@ class MonitorApp:
         self.canvas.itemconfig(self._graph_img_id, image=self._graph_photo)
 
     def update_stats(self):
-        if stack_mode() != BOOT_MODE:
+        if stack_mode() != BOOT_MODE or stack_engine() != BOOT_ENGINE:
             _restart_for_mode()
         pressure, mem_color = get_memory_pressure()
         mem_pct             = get_mem_pct()

@@ -27,9 +27,9 @@ Since Dec 6, 2026 it runs one model, Qwen4-35B-A3B, so only the 🌪 row shows.
 | T/W | Tokens per second per watt, last 30 s; `…` when idle |
 | 💎 g4 t/s | Gemma 4 tokens/sec (mlx-serve on `127.0.0.1:11235`), classic stack mode |
 | 🌩 fls t/s | Flash-Next tokens/sec (mlx-serve on `127.0.0.1:11234`), classic stack mode |
-| 🌪 q4 t/s | Qwen4-35B-A3B tokens/sec (mlx-serve on `127.0.0.1:11234`), qwen4 stack mode: the only model row |
+| 🌪 q4 t/s | Qwen4-35B-A3B tokens/sec on `127.0.0.1:11234`, qwen4 stack mode: the only model row. Served by mlx-serve (`/metrics.json`) or Splash (`/status`), per `~/.config/macllm-stack/engine` |
 
-The model rows follow MacLLM's stack mode (`~/.config/macllm-stack/mode`, set by `llm-stack.py qwen4|classic`). When the mode changes, the monitor saves history and peaks and restarts itself with the new rows; an open web page reloads on its next poll. Peaks are kept per row, so Qwen4 never overwrites Flash's. The Qwen4 icon is `MONITOR_Q4_ICON` (default 🌪).
+The model rows follow MacLLM's stack mode (`~/.config/macllm-stack/mode`, set by `llm-stack.py qwen4|classic`). When the mode changes, the monitor saves history and peaks and restarts itself with the new rows; an open web page reloads on its next poll. Peaks are kept per row, so Qwen4 never overwrites Flash's. The Qwen4 icon is `MONITOR_Q4_ICON` (default 🌪). The engine file (`llm-stack.py engine mlx-serve|splash`) picks how the Qwen4 row is read; with Splash, decode t/s is a solo request's token count between two polls of `/status` and live t/s sums the requests decoding at both polls. A change of engine restarts the monitor like a change of mode.
 
 ### Graph (10-hour window, Y-axis auto-zoomed)
 
