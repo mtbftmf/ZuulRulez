@@ -13,6 +13,10 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   boots (Dec 15, Dec 26). `~/ecc.log` and the baseline LaunchAgent are deliberately not committed: the log is
   machine data and the plist hard-codes `/Users/ewagner`.
 ## 2027-01-01
+- Open WebUI, Auto (Qwen4) model, Builtin Tools trimmed from all 17 groups to 8 (Time & Calculation, Ask User,
+  Memory, Chat History, Notes, Knowledge Base, Web Search, Automations). Why: Qwen4 looped on `manage_artifact`
+  (Artifacts) with bad arguments in the chat that stalled; each request carried ~16 KB of tool definitions; Tool and
+  Model Creation let a chat create tools and models. Result: set in the UI and saved; recorded in HANDOFF 2a.
 - `llm-stack.py` task-model step for Open WebUI 0.14.3: the Task Model is now the System Model, served at
   `/api/v1/system_model/config` with `SYSTEM_MODEL`, `SYSTEM_MODEL_EXTERNAL` and `SYSTEM_MODEL_PARAMS` (params applied
   to every background task). The old `/api/v1/tasks/config` answers 200 with the web app's HTML, so the first

@@ -75,6 +75,12 @@ quick route the model called `recall_memories` and answered on the follow-up.
   `<tool_call>` tag without making a call is cut off there. It only hits answers about tool-call syntax. Test:
   ask for the sentence "The raw <tool_call> tag used to leak into the text, but now it does not." with and without
   `tools` against `:11234`; with tools it stops after "The raw".
+- Builtin Tools for Auto, trimmed Jan 1 (they were all on: 17 groups, ~16 KB of tool definitions per request,
+  `tools=16367b` in the mlx-serve log). On: Time & Calculation, Ask User, Memory, Chat History, Notes, Knowledge
+  Base, Web Search, Automations. Off: Artifacts and Canvas (Qwen4 called `manage_artifact` with missing arguments and
+  retried until the context reached 64K), Code Interpreter, To-dos, Calendar, Users, Skills, Visualizations, Tool
+  Creation and Model Creation (a chat should not create tools or models). The Filters row still lists Reasoning
+  Budget (Flash Next); it only acts on `flash-next`, so it does nothing for Qwen4.
 - Personas (Qwen4-*) talk to mlx-serve directly, not through the router. Their tool settings are their own; the Flash
   personas had Builtin Tools off (`owui-sync-flash.sh`).
 - Changing the router: paste `m5/openwebui/auto_router.py` into Admin > Functions > Auto Router (valves are kept), or
