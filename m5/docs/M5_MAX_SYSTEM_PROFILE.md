@@ -22,7 +22,7 @@ brings back Flash-Next + Gemma (the sections below Current mode) in about a minu
 | Engine | Splash 1.9.3 since Jan 1 (Homebrew `incoai/tap/splash`, `brew pin`ned; engine file `~/.config/macllm-stack/engine`). mlx-serve 26.12.6 (MLX 0.33.0, Dec 22 to Jan 1; 26.12.2 before) stays installed and pinned as the fallback: `llm-stack.py engine mlx-serve` |
 | Server | `127.0.0.1:11234`, LaunchAgent `com.$USER.splash-qwen4` (template `m5/launchd/qwen4/splash-qwen4.plist.template`): `local/qwen4-35b-a3b` served as `qwen4-35b-a3b` (`--served-model-name`, `--announce-served-name`), draft `~/.splash/drafts/Qwen4-35B-A3B-DFlash2` (`incoai/Qwen4-35B-A3B-DFlash2`), `--max-context 192K --max-concurrent-requests 2 --idle-release off --default-reasoning-effort none`. Splash drafts with the DFlash2 draft given by `--draft-model`. `com.$USER.mlx-serve-qwen4` (`--ctx-size 196608 --mtp --max-concurrent 2 --metrics`), Flash and Gemma agents `launchctl disable`d |
 | Logs | `~/Library/Logs/splash-qwen4.log`; mlx-serve: `~/.mlx-serve/logs/mlx-serve-11234.log`, `~/Library/Logs/mlx-serve-qwen4.log` |
-| Measured on Splash 1.9.3 (Jan 1 full trial; live spot check the same day) | `llm-bench.py` decode 160-175 tok/s on 512 tokens, prefill 9,009 tok/s at 7.8K, TTFT 48 ms; graded 126/140 (base 20, hard 31, vision 35, chat 33, long 7), same total as mlx-serve 26.12.6, in 9.4 against 13.8 min; 43.6 GB wired with the model loaded. Live after the switch: llm-compat 11 pass 0 fail; base 20/20 in 0.4 min, vision 12/13 in 0.6 min; idle 41.8 GB (`/status` `memory_actual`), 45G wired in `top`, pressure normal, no swap |
+| Measured on Splash 1.9.3 (Jan 1 full trial; live spot check the same day) | real replies with thinking off 150-160 tok/s (Splash's own `timings`, the figure to quote); `llm-bench.py` decode 160-175 tok/s on 512 tokens (best case), prefill 9,009 tok/s at 7.8K, TTFT 48 ms; graded 126/140 (base 20, hard 31, vision 35, chat 33, long 7), same total as mlx-serve 26.12.6, in 9.4 against 13.8 min; 43.6 GB wired with the model loaded. Live after the switch: llm-compat 11 pass 0 fail; base 20/20 in 0.4 min, vision 12/13 in 0.6 min; idle 41.8 GB (`/status` `memory_actual`), 45G wired in `top`, pressure normal, no swap |
 | Auto Router | v1.7.0 (tools pass through, Function Calling Native): quick route thinking off (`FAST_KWARGS {"enable_thinking": false}`), strong `high` cap 16384, deep `xhigh` cap 32768; task model `qwen4-35b-a3b` (thinking off) |
 | Personas | Qwen4-* (8, cloned from Flash-*, effort medium -> high, IT-Deep xhigh); Flash-* and Gemma-* hidden |
 | Measured (Dec 6, effort high) | decode 135 tok/s on 512 tokens, TTFT 134 ms, prefill 5,910 tok/s @ 7.8K; wired ~40 GB idle |
@@ -190,8 +190,8 @@ its first colon (parts in parentheses ignored); `--apply` replaces the memory wi
    thinking off, strong ones at high (cap 16384 tokens) and deep ones at xhigh (cap 32768).
    Qwen4-* personas send high (Qwen4-IT-Deep xhigh). Titles, tags and query checks use the
    task model qwen4-tasks: thinking off, 2048-token cap. max_tokens is the real time limit.
-3. M5 Max measured performance (Jan 1): Qwen4-35B-A3B 8-bit on Splash 1.9.3 decodes about
-   160-175 tok/s, about 9,000 tok/s prefill at 7.8K, about 50 ms TTFT, 43.6 GB wired with the
+3. M5 Max measured performance (Jan 1): Qwen4-35B-A3B 8-bit on Splash 1.9.3 writes about
+   150-160 tok/s in real replies (160-175 on a 512-token benchmark), about 9,000 tok/s prefill at 7.8K, about 50 ms TTFT, 43.6 GB wired with the
    model loaded (mlx-serve 26.12.6: 143 tok/s, 5,900, 120 ms, ~60 GB). Graded 126 of 140 on both
    engines, Splash about 30% faster through the set. Weak spots: an exact lookup among near-identical lines
    at ~116K tokens, and fiddly images late in a long chat, where it can spend its whole token cap

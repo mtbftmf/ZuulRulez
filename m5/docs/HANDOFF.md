@@ -73,17 +73,19 @@ printed right after `flash-down.sh` still counts the stopping server (61-66 GB w
 ## 2a. Tools in Open WebUI (Dec 27)
 
 The Auto (Qwen4) model has **Function Calling: Native** and **Builtin Tools: on** (Admin > Settings > Models > Auto
-(Qwen4)). Open WebUI then sends `tools` to the router; v1.7.0 forwards them to mlx-serve and streams the parsed
+(Qwen4)). Open WebUI then sends `tools` to the router; v1.7.0 forwards them to the model server and streams the parsed
 `tool_calls` back, Open WebUI runs the tool and calls the router again with the result. Checked live Dec 27: on the
 quick route the model called `recall_memories` and answered on the follow-up.
 
 - Before v1.7.0 the router dropped `tools`: calls showed up as raw `<tool_call><function=...>` text and the reply
   ended there (a regenerate worked only when the model skipped the tool). If that comes back, check the two settings
   above first, then that the installed router says `version: 1.7.0` (Admin > Functions).
-- Known limit, mlx-serve 26.12.6 (ddalcu/mlx-serve#2136): with tools in the request, a reply that mentions the
-  `<tool_call>` tag without making a call is cut off there. It only hits answers about tool-call syntax. Test:
-  ask for the sentence "The raw <tool_call> tag used to leak into the text, but now it does not." with and without
-  `tools` against `:11234`; with tools it stops after "The raw".
+- mlx-serve only (26.12.6, ddalcu/mlx-serve#2136), so it applies to the fallback, not production: with tools in the
+  request, a reply that mentions the `<tool_call>` tag without making a call is cut off there. It only hits answers
+  about tool-call syntax. Splash passed llm-compat's tool checks on Jan 1 (a call streamed and not, and the answer
+  after the tool result), but those do not cover this case. Test: ask for the sentence "The raw <tool_call> tag used
+  to leak into the text, but now it does not." with and without `tools` against `:11234`; on mlx-serve, with tools
+  it stops after "The raw". Not yet run on Splash.
 - Builtin Tools for Auto, trimmed Jan 1 (they were all on: 17 groups, ~16 KB of tool definitions per request,
   `tools=16367b` in the mlx-serve log). On: Time & Calculation, Ask User, Memory, Chat History, Notes, Knowledge
   Base, Web Search, Automations. Off: Artifacts and Canvas (Qwen4 called `manage_artifact` with missing arguments and
@@ -212,10 +214,18 @@ nothing and the wait does nothing. Do not use `kickstart -k` here; it once left 
   `pgrep -f` wait above, with a backup.
 - **Peak guard:** works since Dec 22. From Nov 16 to Dec 22 it could not reject anything (the median helper returned
   `None` and the completion count was never saved), so any peak stamped in that window is unverified.
-- **What counts as a peak:** one solo reply of at least 256 tokens, not above 1.3x the recent median. `q4` was cleared
-  and is about 143 tok/s; `fls` was cleared; `g4` 152.0 is unverified.
-- **Rejections:** `grep 'peak guard' ~/Library/Logs/macmonitor.err | tail -5`. Two or more replies landing in one 5 s
-  poll are rejected on purpose. Repeated single-reply rejections at similar speeds mean 1.3x is too tight.
+- **What counts as a peak:** one solo reply of at least 256 tokens, not above 1.3x the median of recent replies. The
+  median needs 5 replies after each monitor restart, so the first replies after a restart are not checked. `fls` was
+  cleared; `g4` 152.0 is unverified.
+- **`q4` on Splash (Jan 1):** the first Splash reader timed rates by the poll clock and set 235 (it read 195 then 145
+  on a ~153 tok/s reply). That peak was removed, with a backup, after the engine-clock fix; the old mlx-serve peak
+  (~153) went with it. It now reads 160, set by one check reply that matched Splash's own 159.8. To do: after a few
+  days of real traffic, check it against the everyday 150-160; if it sits well above, clear it again (bootout, the
+  wait above, backup, delete `q4` from `max_tps` and `max_tps_ts`, bootstrap) and let traffic set it.
+- **Rejections:** `grep 'peak guard' ~/Library/Logs/macmonitor.err | tail -5`. On mlx-serve, two or more replies
+  landing in one 5 s poll are rejected on purpose. On Splash each reply is measured over its own decode span on
+  Splash's clock, and overlapping replies never set a rate. Repeated single-reply rejections at similar speeds mean
+  1.3x is too tight.
 - **Power:** 121.5 W (Nov 27) is the highest reading, workload unknown. 92.7 W is the highest with a known solo workload.
 - **Log noise:** `NSXPCSharedListener` lines are harmless.
 
@@ -271,13 +281,21 @@ The Wh figure divides by 164.7 tok/s, a retracted reading, and scales power by s
    `run-powermetrics` sudo check (section 4) is done: it passed on 27.3.1.
 2. `caddy-upgrade.sh` has not been through a real Caddy upgrade: the CHANGELOG records the script and its firewall fix,
    not a run. Treat it as unverified until one is recorded.
-3. Upstream mlx-serve issues to watch; retest when a release mentions them:
-   - ddalcu/mlx-serve#2136: reply cut off at `<tool_call>` when tools are present (section 2a).
+3. Upstream mlx-serve issues to watch. Since Jan 1 they matter only for the fallback engine:
+   - ddalcu/mlx-serve#2136: reply cut off at `<tool_call>` when tools are present (section 2a). Still to run: the
+     same test on Splash.
    - ddalcu/mlx-serve#1801: Qwen4 GGUFs do not load. UD-Q8_K_XL failed Dec 15 on 26.12.2 and 26.12.4, on both
      the llama.cpp path (`unknown pre-tokenizer type: 'qwen4'`) and `--mlx-gguf` (missing `k_proj.scales`); not
      yet tried on 26.12.6. A release binary can be tried without touching production: unpack
      `mlx-serve-bin-macos-arm64.tar.gz` into `~/llm-trial` and pass `SERVE_BIN` (plus `TRIAL_MLX_GGUF=1` for the MLX
      path) to `model-trial.sh`.
+   - The same GGUF already runs on Splash, so #1801 no longer blocks it. On Splash 1.7.7 + DFlash2 (Dec) it graded
+     132 and 127 of 140 (mean 129.5, vs 126-127 for the 8-bit MLX pack; noise-sized), and led on the ~116K lookup
+     (5/6 vs 3/6) and the clock image deep in the chat, with decode 118-129 tok/s. Splash has got much faster since
+     (1.9.3 prefill ~9,000 vs ~5,000 tok/s on the MLX pack), so a full rerun on 1.9.3 is the real test of whether it
+     should replace the MLX pack in production. It is separate files (~61 GB with the projectors), not the pack link:
+     `ENGINE=splash DRAFT_REPO=incoai/Qwen4-35B-A3B-DFlash2 TRIAL_TESTS=full` with the GGUF repo and `TRIAL_INCLUDE`
+     (model-trial.sh header), the live server stopped first (`STOP_OWUI=0 flash-down.sh`).
 
 4. Qwen4 moved to Splash on Jan 1 (done; section 2; idle memory recorded). Left: retest the
    ~116K loop on Splash with `TRIAL_TESTS=only` when a release mentions long-context repetition; decide later whether

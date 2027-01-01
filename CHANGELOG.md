@@ -3,6 +3,17 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2027-01-01
+- HANDOFF and system profile corrections from the architecture review. (1) Section 2a: the `<tool_call>` cut-off
+  (ddalcu/mlx-serve#2136) is an mlx-serve bug, so it is now marked as the fallback's. Splash passed llm-compat's tool
+  checks, which do not cover this case, so the repro is listed as not yet run on Splash. (2) Section 9 item 3: the
+  mlx-serve issues matter only for the fallback; UD-Q8_K_XL already runs on Splash (Dec, 1.7.7: 132 and 127 of 140),
+  so a full rerun on 1.9.3 is the open question, as separate GGUF files, not through the pack link. (3) Speed to quote:
+  150-160 tok/s for real thinking-off replies (Splash's per-reply timings), 160-175 only as the 512-token benchmark;
+  system profile and Open WebUI memory 3 changed (apply with `owui-memories.py --apply`). (4) Section 5: the `q4`
+  peak history on Splash, why the guard does not check the first replies after a restart, and a to-do to check the
+  peak against real traffic in a few days and clear it again if it sits well above 150-160. Why: stale statements
+  after the Jan 1 switch. Section 9 items 1 and 2 (macOS 27.3.1 checks, `caddy-upgrade.sh`) are unchanged until
+  their runs are recorded here.
 - Splash idle memory, live, a few minutes after the switch: `/status` `memory_actual` 41.8 GB (peak 41.8), pressure
   normal; `top` 45G wired, 902M compressor, no swap (the 119G "used" is mostly file cache). Why: the last open
   number from the switch. Result: about 15 GB less wired than mlx-serve 26.12.6's ~60G idle; HANDOFF section 2 and
