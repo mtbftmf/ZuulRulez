@@ -367,6 +367,10 @@ def ensure_plist():
 
 # ---------------------------------------------------------------- Open WebUI
 
+class NotJSON(Exception):
+    pass
+
+
 class OWUI:
     def __init__(self, token):
         self.token = token
@@ -380,8 +384,13 @@ class OWUI:
                                      data=None if body is None else json.dumps(body).encode(),
                                      headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=30) as r:
-            raw = r.read()
-        return json.loads(raw) if raw.strip() else None
+            raw, ctype = r.read(), r.headers.get("Content-Type", "")
+        if not raw.strip():
+            return None
+        if "json" not in ctype:
+            # an address Open WebUI no longer serves falls through to the web app's HTML page with 200
+            raise NotJSON(f"{method} {path} returned {ctype or 'no content type'}, not JSON")
+        return json.loads(raw)
 
     def preflight(self):
         try:
@@ -499,31 +508,61 @@ class OWUI:
             say(f"  connection {u}: {'enabled' if on else 'disabled'}, {'reachable' if reachable(u.rstrip('/') + '/models') else 'NOT reachable'}")
 
     # task model (titles, tags, follow-ups)
+    # Open WebUI 0.14 renamed the Task Model to the System Model: /api/v1/system_model/config with SYSTEM_MODEL,
+    # SYSTEM_MODEL_EXTERNAL and SYSTEM_MODEL_PARAMS (params applied to every background task request). Older
+    # versions serve /api/v1/tasks/config with TASK_MODEL and TASK_MODEL_EXTERNAL; there the old address is used.
+    SYSTEM_API = ("/api/v1/system_model/config", ("SYSTEM_MODEL", "SYSTEM_MODEL_EXTERNAL", "SYSTEM_MODEL_PARAMS"))
+    TASK_API = ("/api/v1/tasks/config", ("TASK_MODEL", "TASK_MODEL_EXTERNAL"))
+    SYSTEM_PARAMS = {"max_tokens": 2048, "custom_params": {"chat_template_kwargs": '{"enable_thinking": false}'}}
+
+    def task_config(self):
+        for path, keys in (self.SYSTEM_API, self.TASK_API):
+            try:
+                cfg = self.api("GET", path)
+            except (urllib.error.HTTPError, NotJSON):
+                continue
+            if isinstance(cfg, dict) and keys[0] in cfg:
+                return path, keys, cfg
+        return None, None, None
+
     def set_task_model(self, mode):
-        try:
-            cfg = self.api("GET", "/api/v1/tasks/config") or {}
-        except urllib.error.HTTPError as e:
-            say(f"  task model: not readable (HTTP {e.code}); set it by hand: Admin -> Settings -> Interface -> Task Model")
+        path, keys, cfg = self.task_config()
+        if not path:
+            say("  system/task model: no settings address answered; set it by hand: Admin -> Settings -> "
+                "Interface -> System Model (Task Model before 0.14): Qwen4 tasks (no thinking)")
+            if mode == "qwen4":
+                self.ensure_task_model()
             return
-        keys = ("TASK_MODEL", "TASK_MODEL_EXTERNAL")
         bak = os.path.join(STATE, "task-model-classic.json")
         if mode == "qwen4":
             self.ensure_task_model()
-            if any(cfg.get(k) and cfg.get(k) not in (QWEN_ID, TASK_ID) for k in keys) or not os.path.isfile(bak):
+            if any(cfg.get(k) and cfg.get(k) not in (QWEN_ID, TASK_ID) for k in keys[:2]) or not os.path.isfile(bak):
                 if not DRY:
                     os.makedirs(STATE, exist_ok=True)
                     json.dump({k: cfg.get(k) for k in keys}, open(bak, "w"))
-            new = dict(cfg, **{k: TASK_ID for k in keys})
+            want = {k: TASK_ID for k in keys[:2]}
+            if len(keys) > 2:
+                want[keys[2]] = dict(cfg.get(keys[2]) or {}, **self.SYSTEM_PARAMS)
+            new = dict(cfg, **want)
         else:
             if not os.path.isfile(bak):
-                say("  task model: nothing saved to restore")
+                say("  system/task model: nothing saved to restore")
                 return
-            new = dict(cfg, **json.load(open(bak)))
+            saved = json.load(open(bak))
+            new = dict(cfg, **{k: v for k, v in saved.items() if k in keys})
         if all(new.get(k) == cfg.get(k) for k in keys):
-            say(f"  task model: already {cfg.get('TASK_MODEL_EXTERNAL') or cfg.get('TASK_MODEL') or '(current chat model)'}")
+            say(f"  system/task model: already {cfg.get(keys[1]) or cfg.get(keys[0]) or '(current chat model)'}"
+                + (f", params {json.dumps(cfg.get(keys[2]))}" if len(keys) > 2 else ""))
             return
-        self.api("POST", "/api/v1/tasks/config/update", new, write=True)
-        say(f"  task model: {cfg.get('TASK_MODEL_EXTERNAL')!r} -> {new.get('TASK_MODEL_EXTERNAL')!r}")
+        self.api("POST", path.replace("/config", "/config/update"), new, write=True)
+        if not DRY:
+            _, _, after = self.task_config()
+            kept = after and all(after.get(k) == new.get(k) for k in keys[:2]) and (
+                len(keys) < 3 or mode != "qwen4" or (after.get(keys[2]) or {}).get("max_tokens") == 2048)
+            if not kept:
+                die(f"Open WebUI did not keep the system/task model settings ({path}); previous values in {tilde(bak)}")
+        say("  system/task model: " + ", ".join(f"{k} {cfg.get(k)!r} -> {new.get(k)!r}"
+                                                 for k in keys if cfg.get(k) != new.get(k)))
 
     def ensure_task_model(self):
         cur = next((m for m in self.models() if m.get("id") == TASK_ID), None)

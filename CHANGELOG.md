@@ -13,6 +13,16 @@ Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
   boots (Dec 15, Dec 26). `~/ecc.log` and the baseline LaunchAgent are deliberately not committed: the log is
   machine data and the plist hard-codes `/Users/ewagner`.
 ## 2027-01-01
+- `llm-stack.py` task-model step for Open WebUI 0.14.3: the Task Model is now the System Model, served at
+  `/api/v1/system_model/config` with `SYSTEM_MODEL`, `SYSTEM_MODEL_EXTERNAL` and `SYSTEM_MODEL_PARAMS` (params applied
+  to every background task). The old `/api/v1/tasks/config` answers 200 with the web app's HTML, so the first
+  `valves` run crashed on JSON. Now: the System Model address is tried first, then the old one; in qwen4 mode both
+  model keys point at `qwen4-tasks` and `SYSTEM_MODEL_PARAMS` gets `max_tokens` 2048 and thinking off; the change is
+  re-read to confirm; classic restores the saved values. `api()` raises a clear "returned text/html, not JSON"
+  instead of a JSON traceback. If neither address answers, it says to set the System Model by hand. Also: the
+  Open WebUI token in the browser is now an API key (`sk-...`), and copying a command after the token replaced it
+  on the clipboard; token prompts now use `read -rs`. Result: tested against a stub of both addresses (create,
+  already set, classic restore).
 - Replies sometimes never started until Regenerate. Cause: on mlx-serve 26.12.6 a request without a thinking setting
   thinks (Qwen4's template default, reasoning_effort high); checked with a bare request ("Reply with one word"):
   289 characters of reasoning. Open WebUI's background tasks send none, and its task model was plain
