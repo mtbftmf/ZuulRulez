@@ -2,6 +2,15 @@
 
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
+## 2027-01-02
+- `model-trial.sh`: `TRIAL_SERVE_ARGS` appends server flags (space-separated, any engine), so one setting can be A/B
+  tested on the same model, e.g. `TRIAL_SERVE_ARGS="--kv-format bf16"` with `TRIAL_TAG`. Why: Splash's `/status`
+  memory plan shows the KV cache is not a constraint on this pack (10 attention layers, 2 KV heads, ~11 KB per token
+  at int8; 76.5 GB budgeted, 6.9M tokens), so `--kv-format bf16` (twice the KV, ~4 GB at 192K) is a pure quality
+  question, and the only one worth testing against the measured weak spot (the ~116K lookup: 3 loops in 21 runs on the
+  MLX pack). Also recorded from `/status`: KV int8, activations `auto`, cached states int8, 2 concurrent requests,
+  ~49.8 GB held after a day of chats. Result: `bash -n` clean; trial not run yet.
+
 ## 2027-01-01
 - UD-Q8_K_XL (unsloth/Qwen4-35B-A3B-GGUF) on Splash 1.9.3 with DFlash2, full trial, live model stopped: 124/140
   (base 19/20, hard 31/36, vision 36/39, 12-turn chat 30/36, ~110K code 8/9), against 126 for the live MLX pack on

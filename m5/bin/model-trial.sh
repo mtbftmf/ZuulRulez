@@ -52,6 +52,7 @@
 #   TRIAL_TESTS=only runs llm-bench, then only the tasks in TRIAL_ONLY (default hard-ctx-100k, the ~116K lookup)
 #   ONLY_RUNS=6 times, compared with ONLY_BASELINE if set (a label graded with the same --only and --runs)
 #   TRIAL_TAG=metal3 is appended to the result labels, for A/B runs of the same model and engine
+#   TRIAL_SERVE_ARGS="--kv-format bf16" appends server flags (space-separated, any engine), for A/B runs of one setting
 #   Other variables (e.g. MOMETAL_DISABLE_METAL4=1) reach the server unchanged
 # Remove a kept download:  ~/bin/model-trial.sh --remove <name>   (names are listed in ~/llm-trial)
 # Log: ~/Library/Logs/model-trial/<name>-<time>.log
@@ -322,6 +323,7 @@ else
   [[ -n "$DRAFT_DIR" ]] && ARGS+=(--dflash "$DRAFT_DIR")
   if [[ "$MOMETAL_CACHE" == 1 ]]; then mkdir -p "$CACHE_DIR"; ARGS+=(--cache-dir "$CACHE_DIR"); fi
 fi
+if [[ -n "${TRIAL_SERVE_ARGS:-}" ]]; then read -r -a EXTRA_ARGS <<< "$TRIAL_SERVE_ARGS"; ARGS+=("${EXTRA_ARGS[@]}"); fi
 echo "→ Starting $ENGINE on $URL: $(tilde "${ARGS[*]}")"
 "$SERVE_BIN" "${ARGS[@]}" >"$SERVE_LOG" 2>&1 &
 SERVE_PID=$!
