@@ -3,6 +3,14 @@
 Newest first. Entries before Oct 16, 2026 were reconstructed from chat history.
 
 ## 2027-01-02
+- `--kv-format` A/B on the live 8-bit MLX pack (Splash 1.9.3, Inco DFlash2, trial port, 128K, live server stopped),
+  same session: int8 (Splash's default, production) vs bf16. ~116K lookup, 12 runs each: 11/12 both, one loop each
+  (x4, a repeated "locker code" line). ~110K code tier, 3 runs: int8 9/9, bf16 7/9 (long-write refund 74.72 vs 74.73
+  twice, the known rounding item). llm-bench: decode 172.3 vs 154.0 tok/s (median of 3; int8 151-177, bf16 153-158),
+  prefill 8,911 vs 8,702 tok/s at 7.8K, TTFT 48 vs 49 ms. Why: KV memory is no object on this pack, so bf16 was a
+  pure quality bet on the measured weak spot. Result: no gain, ~10% slower decode; production stays int8. The lookup
+  went 22/24 over both arms, the best run of it so far; loop table (HANDOFF 3a) now 5 in 45 runs for the MLX pack on
+  Splash. Context (192K) and concurrency (2) left as they are.
 - `model-trial.sh`: `TRIAL_SERVE_ARGS` appends server flags (space-separated, any engine), so one setting can be A/B
   tested on the same model, e.g. `TRIAL_SERVE_ARGS="--kv-format bf16"` with `TRIAL_TAG`. Why: Splash's `/status`
   memory plan shows the KV cache is not a constraint on this pack (10 attention layers, 2 KV heads, ~11 KB per token

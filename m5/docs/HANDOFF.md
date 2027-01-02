@@ -44,7 +44,10 @@ Whoever upgrades a component updates section 2 in the same commit as the CHANGEL
 
 Nothing should listen on `:11235`. Gemma being down is correct in qwen4 mode.
 
-Splash runs `local/qwen4-35b-a3b` from the pack link with `--served-model-name qwen4-35b-a3b --announce-served-name`,
+KV cache int8 (Splash's default; `--kv-format bf16` tested Jan 2: no better on the ~116K lookup or the ~110K code
+tier, ~10% slower decode, so not used), activations `auto` (M5 default, confirmed in `/status`), cached states int8.
+On this pack KV is ~11 KB per token at int8 (10 attention layers, 2 KV heads): Splash budgets 76.5 GB for it, 6.9M
+tokens, so context length and concurrency are not memory-bound. Splash runs `local/qwen4-35b-a3b` from the pack link with `--served-model-name qwen4-35b-a3b --announce-served-name`,
 Inco's DFlash2 draft (`~/.splash/drafts/`), `--max-context 192K --max-concurrent-requests 2 --idle-release off
 --default-reasoning-effort none` (template `m5/launchd/qwen4/splash-qwen4.plist.template`). A request with no thinking
 setting does not think (the log shows `effort absent → none · thinking off`); Auto, personas and `qwen4-tasks` set it
@@ -146,13 +149,14 @@ model sometimes repeats one line of the log in its thinking until the 8,192-toke
 
 | Engine and weights | Runs | Loops |
 | --- | --- | --- |
-| Splash 1.7.7-1.9.3, the 8-bit MLX pack | 21 | 3 |
+| Splash 1.7.7-1.9.3, the 8-bit MLX pack | 45 | 5 |
 | mlx-serve, the same files | 15 | 1 |
 | Splash 1.7.7 and 1.9.3, unsloth UD-Q8_K_XL GGUF | 9 | 2 |
 | Splash, OpenUncensored Q8_0 GGUF | 3 | 1 |
 
 Updated Jan 1 with the two full trials on Splash 1.9.3: the MLX pack 2/3 (one cap hit, no repeated line), the GGUF
-1/3 with its first two loops (x5 and x4). The mlx-serve loop (Dec 6) repeated the same line as Splash 1.8.0's. 3/18 against 1/15 is not a significant
+1/3 with its first two loops (x5 and x4). Jan 2, KV format A/B on the MLX pack, 12 runs each: int8 11/12 and bf16 11/12,
+one loop each, both repeating a "locker code" line. The mlx-serve loop (Dec 6) repeated the same line as Splash 1.8.0's. 3/18 against 1/15 is not a significant
 difference (Fisher p = 0.61): the loop is a Qwen4 behaviour that both engines show. Notes before Dec 27 said it was
 Splash-only; that was wrong. The pack is 8-bit throughout, so 4-bit attention (the theory in Splash issue #1050) is
 not the whole cause. The move to Splash on Jan 1 was for speed and memory, not the loop.
